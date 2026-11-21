@@ -1,5 +1,5 @@
 // Sudoku Hint Panel on other sudoku sites (NYT, Web Sudoku, LiveSudoku, sudoku-online.org,
-// sudokuonline.io). Two roles, talking by window messages so the grid may sit in a frame:
+// sudokuonline.io, classic.game). Any grid size an adapter reports (9×9, or 6×6 on classic.game). Two roles, talking by window messages so the grid may sit in a frame:
 //  - the grid agent, in whichever frame shows the grid: reads it with the site's adapter
 //    (sites.js), draws the overlay on it, and types digits when asked;
 //  - the panel, in the top page only: runs the engine (engine.js, explain.js, deco.js),
@@ -16,9 +16,9 @@
   let panelWin = window.top;   // where the panel runs: the top page, or this frame when the top page is a frameset
   let panelStarted = false;
   (function agent() {
-    let adapter = null, lastKey = '', deco = null, overlay = null, raf = 0;
+    let adapter = null, lastKey = '', deco = null, overlay = null, raf = 0, box = [3, 3];
     const boardRect = (els) => {
-      const a = els[0].getBoundingClientRect(), b = els[80].getBoundingClientRect();
+      const a = els[0].getBoundingClientRect(), b = els[els.length - 1].getBoundingClientRect();
       return { left: a.left, top: a.top, right: b.right, bottom: b.bottom, width: b.right - a.left, height: b.bottom - a.top };
     };
     // on screen, big enough, and not hidden under a pop-up or an ad
@@ -28,7 +28,8 @@
       const w = Math.min(r.right, innerWidth) - Math.max(r.left, 0), h = Math.min(r.bottom, innerHeight) - Math.max(r.top, 0);
       if (w <= 0 || h <= 0 || (w * h) / (r.width * r.height) < 0.4) return false;
       let covered = 0;
-      for (const i of [10, 16, 40, 64, 70]) {
+      const n = Math.round(Math.sqrt(els.length)), m = n >> 1;
+      for (const i of [n + 1, 2 * n - 2, m * n + m, (n - 2) * n + 1, (n - 1) * n - 2]) {   // near the corners and the middle
         const c = els[i].getBoundingClientRect(), x = c.left + c.width / 2, y = c.top + c.height / 2;
         if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
         const at = document.elementFromPoint(x, y);
@@ -37,14 +38,24 @@
       return covered < 3;
     }
     function poll() {
-      if (!adapter) adapter = SDKH_SITES.findAdapter();
+      // looked up every time: single-page sites (classic.game) change page without reloading
+      const found = SDKH_SITES.findAdapter();
+      if (found !== adapter) {
+        const had = !!adapter;
+        adapter = found; lastKey = ''; deco = null;
+        if (overlay) { overlay.hidden = true; overlay.innerHTML = ''; }
+        if (!adapter && had) send(panelWin, { type: 'state', visible: false, gone: true });
+      }
       if (!adapter) return;
       let st = null, els = null;
       try { els = adapter.cells(); st = els && adapter.read(); } catch (e) { st = null; }
+      if (st && !st.box) st.box = [3, 3];
+      if (st && (st.grid.length !== st.box[0] * st.box[1] * st.box[0] * st.box[1] || els.length !== st.grid.length)) st = null;
+      if (st) box = st.box;
       const vis = !!(st && visible(els));
       const noteOk = !!adapter.setNotes && (!adapter.canNote || adapter.canNote());
       const key = vis ? st.grid.join('') + '|' + st.notes.map((n) => n.join('')).join(',') + '|' + noteOk : 'hidden';
-      if (key !== lastKey) { lastKey = key; send(panelWin, { type: 'state', site: adapter.id, name: adapter.name, canNote: !!adapter.setNotes && (!adapter.canNote || adapter.canNote()), visible: vis, ...(vis ? st : {}) }); }
+      if (key !== lastKey) { lastKey = key; send(panelWin, { type: 'state', site: adapter.id, name: adapter.name, hideIdle: !!adapter.hideIdle, canNote: !!adapter.setNotes && (!adapter.canNote || adapter.canNote()), visible: vis, ...(vis ? st : {}) }); }
       if (!vis && overlay) overlay.hidden = true;
       else if (overlay && deco) { overlay.hidden = false; place(); }
     }
@@ -61,8 +72,10 @@
       ensureOverlay();
       overlay.innerHTML = '';
       if (!deco || !adapter) return;
-      const D = deco;
-      for (let i = 0; i < 81; i++) {
+      const cur = adapter.cells && adapter.cells();
+      if (!cur || cur.length !== deco.cls.length) return;   // drawn for another grid size
+      const D = deco, [br, bc] = box, N = br * bc;
+      for (let i = 0; i < D.cls.length; i++) {
         const has = D.cls[i].size || D.ghost[i] || D.frames[i].length || D.marks[i].length || D.note[i].size || D.show[i].size;
         if (!has) continue;
         const el = document.createElement('div');
@@ -71,8 +84,8 @@
         let html = '';
         if (D.ghost[i]) html += `<span class="sdkh2-ghost">${D.ghost[i]}</span>`;
         else if (D.note[i].size || D.show[i].size) {
-          html += '<div class="sdkh2-notes">';
-          for (let d = 1; d <= 9; d++) {
+          html += `<div class="sdkh2-notes" style="--br:${br};--bc:${bc}">`;
+          for (let d = 1; d <= N; d++) {
             const n = D.note[i].get(d);
             if (n) html += `<i class="${n[0]}"${n[1] ? ` style="--c:${n[1]}"` : ''}>${d}</i>`;
             else if (D.show[i].has(d) && (D.plain || (D.pinned && D.pinned[i] === d))) html += `<i class="plain">${d}</i>`;
@@ -98,14 +111,17 @@
       const els = adapter.cells();
       if (!els) return;
       for (const el of overlay.querySelectorAll('.sdkh2-cell')) {
-        const r = els[+el.dataset.i].getBoundingClientRect();
+        const c = els[+el.dataset.i];
+        if (!c) continue;
+        const r = c.getBoundingClientRect();
         el.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;font-size:${Math.round(r.height * 0.6)}px`;
         const notes = el.querySelector('.sdkh2-notes');
-        if (notes) notes.style.fontSize = Math.round(r.height * 0.27) + 'px';
+        if (notes) notes.style.fontSize = Math.round(r.height * 0.81 / Math.max(box[0], box[1])) + 'px';
       }
       const svg = overlay.querySelector('.sdkh2-links');
       if (svg) {
-        const at = (i, d) => { const r = els[i].getBoundingClientRect(); return [r.left + r.width * (((d - 1) % 3) + 0.5) / 3, r.top + r.height * (Math.floor((d - 1) / 3) + 0.5) / 3]; };
+        const [br, bc] = box;
+        const at = (i, d) => { const r = els[i].getBoundingClientRect(); return [r.left + r.width * (((d - 1) % bc) + 0.5) / bc, r.top + r.height * (Math.floor((d - 1) / bc) + 0.5) / br]; };
         svg.innerHTML = deco.links.map(([p, q, d]) => { const [x1, y1] = at(p, d), [x2, y2] = at(q, d); return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`; }).join('');
       }
     }
@@ -164,7 +180,15 @@
   function startPanel() {
   if (panelStarted) return;
   panelStarted = true;
-  const E = createSudokuEngine(3, 3), X = createExplainer(E), Dz = createDecorator(E, X);
+  // one engine per grid size: 9×9 on most sites, 6×6 for classic.game's Easy level
+  let E = null, X = null, Dz = null, sizeKey = '';
+  function setSize([br, bc]) {
+    const k = br + 'x' + bc;
+    if (k === sizeKey) return false;
+    sizeKey = k; E = createSudokuEngine(br, bc); X = createExplainer(E); Dz = createDecorator(E, X);
+    return true;
+  }
+  setSize([3, 3]);
   const CAT_NAMES = { single: 'Single options', pointing: 'Pointing', subsets: 'Pairs & triples', coloring: 'Chains',
     quads: 'Quads', fish: 'X-wing & fish', wings: 'Wings', ur: 'Unique rectangles', chains: 'Long chains', forcing: 'Forcing chains' };
   const MAIN_CATS = ['single', 'pointing', 'subsets', 'coloring'], EXPERT_CATS = ['quads', 'fish', 'wings', 'ur', 'chains', 'forcing'];
@@ -176,7 +200,7 @@
   const waiting = new Map();
 
   const panel = document.createElement('div');
-  panel.className = 'sdkh2-panel idle';
+  panel.className = 'sdkh2-panel idle wait';   // hidden until a frame reports a sudoku site's page
   panel.innerHTML = `
     <div class="sdkh2-head"><span>⠿ Sudoku Hint Panel</span><b class="sdkh2-grade" hidden></b><button class="sdkh2-min" title="Minimise">–</button></div>
     <div class="sdkh2-body">
@@ -249,8 +273,14 @@
     const m = e.data && e.data[TAG];
     if (!m) return;
     if (m.type === 'state') {
+      panel.classList.toggle('wait', !!m.gone);
+      panel.classList.toggle('hide-idle', !!m.hideIdle);
       if (!m.visible) { if (e.source === src) { st = null; a = null; render(); } return; }
       src = e.source; siteName = m.name; canNote = !!m.canNote;
+      if (setSize(m.box || [3, 3])) {   // another grid size: start afresh
+        virt.clear(); pinned = {}; optKey = ''; a = null; wrong = null; hover = null; assist.key = null; assist.skipped.clear();
+        if (view && view.cat) view = null;
+      }
       for (const k of [...virt]) { const [i, d] = k.split(':').map(Number); if (m.grid[i] || m.grid.some((v, j) => v === d && E.PEERS[i].includes(j))) virt.delete(k); }
       st = stateFor(m);
       analyseSoon();
@@ -340,10 +370,14 @@
     }
     const g = $p('.sdkh2-grade');
     g.hidden = !grade || !st;
-    if (grade && st) {
+    if (grade && st && E.N === 9) {
       g.textContent = `${grade.score}/10`;
       g.style.setProperty('--h', String(Math.round(130 - Math.max(0, grade.score - 1) * 13)));
       g.title = grade.score ? `Like a sudoku.com ${E.GRADE_LEVELS[grade.score - 1]} grid: ${grade.score}/10. Hardest step: ${E.TECH_NAMES[grade.tech]}.` : 'Solved: 0/10';
+    } else if (grade && st) {   // the /10 scale is set for 9×9 grids: name the hardest technique instead
+      g.textContent = grade.score ? `${E.N}×${E.N}` : 'solved';
+      g.style.setProperty('--h', String(Math.round(130 - Math.max(0, (grade.tech || 1) - 1) * 13)));
+      g.title = `${E.N}×${E.N} grid. Hardest step: ${E.TECH_NAMES[grade.tech]} (the /10 scale is set for 9×9 grids; the colour goes from green to red with the technique needed).`;
     }
     const n = (c) => (a ? (c === 'single' ? a.singles.length : a[c].length) : 0);
     const li = (c) => {

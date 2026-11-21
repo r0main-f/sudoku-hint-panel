@@ -10,7 +10,7 @@ Sudoku Hint Panel does **not** collect, transmit, sell or share any personal or 
 
 **What it sends.** Nothing. The extension makes no network requests of its own, includes no analytics, and loads no remote code.
 
-**Other sudoku sites.** On the sudoku pages of The New York Times, Web Sudoku, LiveSudoku, sudoku-online.org and sudokuonline.io, it reads the grid on screen (and, on the NYT, the candidates the game saves in your browser) only to compute hints in your browser. The panel's position there is kept in that site's local storage on your device.
+**Other sudoku sites.** On the sudoku pages of The New York Times, Web Sudoku, LiveSudoku, sudoku-online.org, sudokuonline.io and classic.game (Solo and Daily), it reads the grid on screen (and, on the NYT, the candidates the game saves in your browser) only to compute hints in your browser. The panel's position there is kept in that site's local storage on your device.
 
 **Permissions.** Its scripts run only on `https://sudoku.com/*`, `https://www.sudoku.com/*`, the sudoku pages of the sites above, and its own "any grid" page; it requests no other browser permissions.
 

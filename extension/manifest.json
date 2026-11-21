@@ -58,7 +58,9 @@
         "https://www.livesudoku.com/*",
         "https://livesudoku.com/*",
         "https://sudokuonline.io/*",
-        "https://www.sudokuonline.io/*"
+        "https://www.sudokuonline.io/*",
+        "https://classic.game/*",
+        "https://www.classic.game/*"
       ],
       "js": [
         "engine.js",

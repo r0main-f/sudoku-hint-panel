@@ -31,9 +31,21 @@ with sync_playwright() as p:
         frame = pg.frames[1] if 'websudoku' in url else pg.main_frame
         ui = frame   # the panel: in the top page, or in the grid's frame when the top page is a frameset (Web Sudoku)
         t = lambda s: ui.evaluate(f"(document.querySelector('{s}')||{{}}).textContent||''")
+        shown = lambda: ui.evaluate("(p => !!p && getComputedStyle(p).display !== 'none')(document.querySelector('.sdkh2-panel'))")
+        if 'classic.game' in url:   # setup screen first: the panel stays out of the way until a game starts
+            check(not shown(), 'no panel on the setup screen')
+            frame.click('#start'); pg.wait_for_timeout(1500)
+            if 'race' in url:
+                check(not shown(), 'no panel in Race (played against others)')
+                pg.close(); continue
+        small = 'daily' in url and 'classic.game' in url   # classic.game's 6×6
         check(ui.evaluate("!!document.querySelector('.sdkh2-panel') && !document.querySelector('.sdkh2-panel').classList.contains('idle') && document.querySelector('.sdkh2-panel').getBoundingClientRect().width > 100"), 'panel shown and active on the grid')
-        check(t('.sdkh2-grade') == '7/10', f"difficulty badge ({t('.sdkh2-grade')})")
-        check('Single options20' in t('.sdkh2-cats'), 'hints counted')
+        if small:
+            check(t('.sdkh2-grade') == '6×6' and 'Hardest step' in ui.evaluate("document.querySelector('.sdkh2-grade').title"), f"6×6: size and hardest technique instead of /10 ({t('.sdkh2-grade')})")
+            check(ui.evaluate("+((document.querySelector('.sdkh2-cats').textContent.match(/Single options(\\d+)/)||[])[1]||0)") > 0, 'hints counted on the 6×6 ' + t('.sdkh2-cats')[:40])
+        else:
+            check(t('.sdkh2-grade') == '7/10', f"difficulty badge ({t('.sdkh2-grade')})")
+            check('Single options20' in t('.sdkh2-cats'), 'hints counted')
         if 'livesudoku' in url:   # a wrong digit typed by the player is named, and the hints come back once it's gone
             frame.evaluate("selectcell(0); document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'9',keyCode:57,which:57,bubbles:true}))"); pg.wait_for_timeout(900)
             check('A digit on the board is wrong' in t('.sdkh2-card') and 'r1c1' in t('.sdkh2-card'), 'wrong digit named: ' + t('.sdkh2-card')[30:120])
@@ -42,12 +54,17 @@ with sync_playwright() as p:
         # notes: written into the game where the site has notes (NYT), drawn over the grid elsewhere
         ui.click('.sdkh2-panel [data-act=opt]'); pg.wait_for_timeout(3000 if 'nytimes' in url else 500)
         NOTES_JS = {'livesudoku': "document.querySelectorAll('#playtable .hintnumber').length",
-                    'sudokuonline': "document.querySelectorAll('.cell .annotation.on').length"}
+                    'sudokuonline': "document.querySelectorAll('.cell .annotation.on').length",
+                    'classic.game': "document.querySelectorAll('[aria-label^=cell-r] .nt').length"}
         site_notes = next((js for k, js in NOTES_JS.items() if k in url), None)
         if site_notes:
             pg.wait_for_timeout(2500)
             n = frame.evaluate(site_notes)
-            check(n > 100 and 'Optimized notes written' in t('.sdkh2-status'), f'Optimized notes typed into the game ({n} notes)')
+            check(n > (20 if small else 100) and 'Optimized notes written' in t('.sdkh2-status'), f'Optimized notes typed into the game ({n} notes)')
+            if 'classic.game' in url:
+                check(frame.evaluate("document.querySelector('[aria-label=Notes] svg').getAttribute('fill')") == '#989795', 'pencil back off after writing notes')
+                bad = frame.evaluate("[...document.querySelectorAll('[aria-label^=cell-r]')].filter(b=>b.querySelector('[style*=SemiBold]')).length")
+                check(bad == 0, f'no digit typed while writing notes ({bad})')
             if 'livesudoku' in url:   # Pencil Marks switched off in the game: notes are drawn, never typed as answers
                 ui.click('.sdkh2-panel [data-act=clearv]'); frame.evaluate("document.getElementById('allowmarks').click()"); pg.wait_for_timeout(1200)
                 before = frame.evaluate("[...Array(81).keys()].filter(i=>document.querySelector('#td'+i+' .varcell')).length")
@@ -77,7 +94,7 @@ with sync_playwright() as p:
         check('Done' in t('.sdkh2-status'), 'Apply typed the digit in the game')
         ui.click('.sdkh2-panel [data-act=assist]')
         ui.click('.sdkh2-panel [data-act=finish]'); ui.click('.sdkh2-panel [data-act=finish]'); pg.wait_for_timeout(5000)
-        check(t('.sdkh2-grade') == '0/10' and 'Finished' in t('.sdkh2-status'), 'Finish grid solved it in the game')
+        check(t('.sdkh2-grade') in ('0/10', 'solved') and 'Finished' in t('.sdkh2-status'), f"Finish grid solved it in the game ({t('.sdkh2-grade')})")
         check(not errs, 'no page errors ' + (str(errs) if errs else ''))
         pg.close()
     ctx.close()

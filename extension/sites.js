@@ -1,8 +1,9 @@
 // Sudoku Hint Panel — how to read and play the grid on other sudoku sites.
 // One adapter per site, all with the same shape:
 //   match()          is this frame showing that site's grid?
-//   cells()          the 81 cell elements, in reading order (row by row), or null
-//   read()           { grid: [81 digits, 0 = empty], given: [81 booleans], notes: [81 arrays] }
+//   cells()          the cell elements (81 on a 9×9), in reading order (row by row), or null
+//   read()           { grid: [digits, 0 = empty], given: [booleans], notes: [arrays], box?: [rows, cols] }
+//                    (box: the shape of a box when the grid isn't 9×9, e.g. [2, 3] on a 6×6)
 //   put(i, d)        type digit d in cell i (0 erases), the way a player would; returns a Promise
 // Only the page's own controls are used (a click on the cell, a key or the site's
 // number pad), so every move stays in the site's own history and checks.
@@ -28,7 +29,9 @@
         bubbles: true, cancelable: true, composed: true, view: window }));
     }
   };
-  const noNotes = () => Array.from({ length: 81 }, () => []);
+  const noNotes = (nn = 81) => Array.from({ length: nn }, () => []);
+  // box shape (rows × columns) for each grid size a site may show
+  const BOXES = { 4: [2, 2], 6: [2, 3], 8: [2, 4], 9: [3, 3], 12: [3, 4], 16: [4, 4] };
 
   const ADAPTERS = [
     // ------------------------------------------------------------ The New York Times
@@ -242,6 +245,82 @@
             for (const d of flip) { key(els[i], String(d)); await sleep(8); }
           }
         } finally { if (!was && on()) { btn.click(); await sleep(20); } }
+      },
+    },
+
+    // ------------------------------------------------------------ classic.game (Solo and Daily; never Race, played against others)
+    // React Native Web: cells are <button aria-label="cell-r{row}c{col}">; Easy is 6×6 (boxes 2×3), the other levels 9×9.
+    // A cell's big digit is the answer (bold for the puzzle's own), small ones are notes.
+    // Keys typed on the page enter a digit, or toggle a note when the pencil (aria-label "Notes") is on.
+    {
+      id: 'classicgame', name: 'Classic Sudoku (classic.game)',
+      hideIdle: true,   // its setup screen (level, Start Game) sits under the panel: show the panel only during a game
+      match: () => host() === 'classic.game' && /^\/sudoku\/play(\/(solo|daily)\/?)?$/.test(location.pathname),
+      cells() {
+        if (!document.querySelector('[aria-label="Erase"]')) return null;   // the setup screen draws an empty board too
+        const els = [...document.querySelectorAll('[aria-label^="cell-r"]')], n = Math.round(Math.sqrt(els.length));
+        if (!BOXES[n] || n * n !== els.length) return null;
+        const out = Array(n * n);
+        for (const el of els) {
+          const m = /^cell-r(\d+)c(\d+)$/.exec(el.getAttribute('aria-label'));
+          const i = m ? +m[1] * n + +m[2] : -1;
+          if (i < 0 || i >= n * n || out[i]) return null;
+          out[i] = el;
+        }
+        return out;
+      },
+      read() {
+        const els = this.cells();
+        if (!els) return null;
+        const n = Math.sqrt(els.length), grid = [], given = [], notes = [];
+        for (const el of els) {
+          const h = el.getBoundingClientRect().height || 1;
+          let v = 0, g = false;
+          const ns = [];
+          for (const d of el.querySelectorAll('div')) {
+            if (d.firstElementChild) continue;
+            const x = digitOf(d.textContent);
+            if (!x || x > n) continue;
+            const cs = getComputedStyle(d);
+            if (cs.opacity === '0') continue;
+            if (parseFloat(cs.fontSize) >= h * 0.3) { v = x; g = /-Bold\b/.test(cs.fontFamily); }   // the puzzle's digits are Inter-Bold, typed ones SemiBold
+            else ns.push(x);
+          }
+          grid.push(v); given.push(g); notes.push(v ? [] : [...new Set(ns)].sort((a, b) => a - b));
+        }
+        return { grid, given, notes, box: BOXES[n] };
+      },
+      pen: () => document.querySelector('[aria-label="Notes"]'),
+      penOn() { const s = this.pen() && this.pen().querySelector('svg'); return !!s && /^#fff(fff)?$/i.test(s.getAttribute('fill') || ''); },
+      async put(i, d) {
+        const el = this.cells()[i], wasPen = this.penOn();
+        if (wasPen) { pointer(this.pen()); await sleep(30); }
+        pointer(el);
+        await sleep(10);
+        const erase = document.querySelector('[aria-label="Erase"]');
+        if (d) key(document, String(d));
+        else if (erase) pointer(erase);
+        else key(document, 'Backspace');
+        if (wasPen) { await sleep(20); if (!this.penOn()) pointer(this.pen()); }
+      },
+      // the pencil on, then each digit typed toggles that note
+      async setNotes(target) {
+        const st = this.read();
+        if (!st || !this.pen()) throw new Error('no notes button');
+        const was = this.penOn();
+        if (!was) { pointer(this.pen()); await sleep(40); if (!this.penOn()) throw new Error('the pencil did not turn on'); }
+        try {
+          const els = this.cells(), n = Math.sqrt(els.length);
+          for (let i = 0; i < els.length; i++) {
+            if (st.grid[i]) continue;
+            const have = new Set(st.notes[i]), want = new Set(target[i]);
+            const flip = [];
+            for (let d = 1; d <= n; d++) if (have.has(d) !== want.has(d)) flip.push(d);
+            if (!flip.length) continue;
+            pointer(els[i]); await sleep(8);
+            for (const d of flip) { key(document, String(d)); await sleep(8); }
+          }
+        } finally { if (!was && this.penOn()) { pointer(this.pen()); await sleep(20); } }
       },
     },
   ];

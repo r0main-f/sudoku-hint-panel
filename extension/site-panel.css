@@ -9,7 +9,7 @@
 .sdkh2-cell.single { background: rgba(46, 157, 87, .2); }
 .sdkh2-cell.dead { background: rgba(198, 40, 40, .14); }
 .sdkh2-ghost { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #2e9d57; font-weight: 700; }
-.sdkh2-notes { position: absolute; inset: 2px; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); line-height: 1; }
+.sdkh2-notes { position: absolute; inset: 2px; display: grid; grid-template-columns: repeat(var(--bc, 3), 1fr); grid-template-rows: repeat(var(--br, 3), 1fr); line-height: 1; }   /* one slot per digit, laid out like a box */
 .sdkh2-notes i { display: flex; align-items: center; justify-content: center; font-style: normal; border-radius: 50%; }
 .sdkh2-notes i.plain { color: #6b7488; background: rgba(255, 255, 255, .7); }
 .sdkh2-notes i.hd { color: #fff; background: var(--c, #1565c0); font-weight: 700; }
@@ -36,6 +36,7 @@
 .sdkh2-body { padding: 8px 10px 10px; }
 .sdkh2-panel.min .sdkh2-body { display: none; }
 .sdkh2-panel.idle { opacity: .55; }
+.sdkh2-panel.wait, .sdkh2-panel.idle.hide-idle { display: none; }   /* no sudoku page reported yet; or a site whose own menus sit where the idle panel would */
 .sdkh2-panel.idle .sdkh2-body > :not(.sdkh2-idle) { display: none; }
 .sdkh2-idle { color: #6b7488; font-size: 12.5px; }
 .sdkh2-panel:not(.idle) .sdkh2-idle { display: none; }

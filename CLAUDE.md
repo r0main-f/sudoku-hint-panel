@@ -5,7 +5,7 @@
 - `extension/content.js` — sudoku.com: reads the game, draws the panel and overlay, uses the engine as 9×9.
 - `extension/page-bridge.js` — runs in the page; signals saves and newly loaded puzzles.
 - `extension/explain.js` — what each hint says and the assist order (`createExplainer(engine)`); no DOM.
-- `extension/sites.js` — one adapter per other site (NYT, Web Sudoku, LiveSudoku, sudoku-online.org, sudokuonline.io): read the grid, type a digit.
+- `extension/sites.js` — one adapter per other site (NYT, Web Sudoku, LiveSudoku, sudoku-online.org, sudokuonline.io, classic.game): read the grid, type a digit; `read()` may report a box shape (`box: [2, 3]` on classic.game's 6×6) and the panel then runs the engine at that size.
 - `extension/site-panel.js|css` — the panel (top page) and overlay (grid's frame) on those sites; `extension/deco.js` — what to draw for a hint, shared with the any-grid page.
 - `extension/solver.html|js|css` + `solver-worker.js` — the "any grid" page (4×4 … 16×16), opened by the toolbar button (`background.js`).
 

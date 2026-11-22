@@ -63,7 +63,7 @@ with sync_playwright() as p:
             check(n > (20 if small else 100) and 'Optimized notes written' in t('.sdkh2-status'), f'Optimized notes typed into the game ({n} notes)')
             if 'classic.game' in url:
                 check(frame.evaluate("document.querySelector('[aria-label=Notes] svg').getAttribute('fill')") == '#989795', 'pencil back off after writing notes')
-                bad = frame.evaluate("[...document.querySelectorAll('[aria-label^=cell-r]')].filter(b=>b.querySelector('[style*=SemiBold]')).length")
+                bad = frame.evaluate("[...document.querySelectorAll('[aria-label^=cell-r]')].filter(b=>[...b.querySelectorAll('[style*=SemiBold]')].some(d=>!d.closest('[style*=\"opacity:0\"]'))).length")
                 check(bad == 0, f'no digit typed while writing notes ({bad})')
             if 'livesudoku' in url:   # Pencil Marks switched off in the game: notes are drawn, never typed as answers
                 ui.click('.sdkh2-panel [data-act=clearv]'); frame.evaluate("document.getElementById('allowmarks').click()"); pg.wait_for_timeout(1200)
@@ -95,6 +95,11 @@ with sync_playwright() as p:
         ui.click('.sdkh2-panel [data-act=assist]')
         ui.click('.sdkh2-panel [data-act=finish]'); ui.click('.sdkh2-panel [data-act=finish]'); pg.wait_for_timeout(5000)
         check(t('.sdkh2-grade') in ('0/10', 'solved') and 'Finished' in t('.sdkh2-status'), f"Finish grid solved it in the game ({t('.sdkh2-grade')})")
+        if small:   # the next grid (Next difficulty: a 9×9), with the last grid's digits left faded out in its cells
+            frame.click('#next'); pg.wait_for_timeout(1500)
+            check(t('.sdkh2-grade') == '7/10' and 'Single options20' in t('.sdkh2-cats') and not t('.sdkh2-card'), f"next grid read right: 9×9, badge {t('.sdkh2-grade')}, no false wrong digit")
+            ui.click('.sdkh2-panel [data-act=finish]'); ui.click('.sdkh2-panel [data-act=finish]'); pg.wait_for_timeout(5000)
+            check(t('.sdkh2-grade') == '0/10' and 'Finished' in t('.sdkh2-status'), 'and finished it too')
         check(not errs, 'no page errors ' + (str(errs) if errs else ''))
         pg.close()
     ctx.close()

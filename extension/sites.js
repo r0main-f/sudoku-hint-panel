@@ -29,6 +29,14 @@
         bubbles: true, cancelable: true, composed: true, view: window }));
     }
   };
+  // drawn for the player to see: not hidden or faded out by itself or by any wrapper up to the cell
+  const seen = (node, cell) => {
+    for (let e = node; e && e !== cell.parentElement; e = e.parentElement) {
+      const cs = getComputedStyle(e);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.1) return false;
+    }
+    return true;
+  };
   const noNotes = (nn = 81) => Array.from({ length: nn }, () => []);
   // box shape (rows × columns) for each grid size a site may show
   const BOXES = { 4: [2, 2], 6: [2, 3], 8: [2, 4], 9: [3, 3], 12: [3, 4], 16: [4, 4] };
@@ -282,7 +290,7 @@
             const x = digitOf(d.textContent);
             if (!x || x > n) continue;
             const cs = getComputedStyle(d);
-            if (cs.opacity === '0') continue;
+            if (!seen(d, el)) continue;   // the last grid's digits stay in the cells, faded out, when the next grid starts
             if (parseFloat(cs.fontSize) >= h * 0.3) { v = x; g = /-Bold\b/.test(cs.fontFamily); }   // the puzzle's digits are Inter-Bold, typed ones SemiBold
             else ns.push(x);
           }

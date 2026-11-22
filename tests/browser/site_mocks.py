@@ -98,29 +98,35 @@ document.querySelector('.cell[data-celln="0"] .annotation.color-2').classList.ad
 # The setup screen shows an empty board and Start Game, and no Erase.
 P6='000000206105100600000002030006000050'
 CLASSIC = """<!doctype html><html><head><meta charset=utf-8><style>body{margin:0;background:#2b2a28;color:#fff;font:14px sans-serif}
-#board{position:absolute;left:290px;top:100px;background:#d9a35f}#board button{position:absolute;border:0;padding:0;background:none}
-#side{position:absolute;left:975px;top:16px;width:300px;height:620px;background:#222}#side [tabindex]{display:inline-block;margin:8px;padding:6px;border:1px solid #555;cursor:pointer}</style></head>
-<body><div id=board></div><div id=side><div id=setup><div tabindex=0 id=start>Start Game</div></div></div>
+#board{position:absolute;left:290px;top:100px;width:450px;height:450px;background:#d9a35f}#board button{position:absolute;border:0;padding:0;background:none}
+#side{position:absolute;left:975px;top:16px;width:300px;height:620px;background:#222}[tabindex]{display:inline-block;margin:8px;padding:6px;border:1px solid #555;cursor:pointer}
+#won{position:absolute;left:520px;top:250px;padding:20px;background:#333}</style></head>
+<body><div id=board></div><div id=side><div id=setup><div tabindex=0 id=start>Start Game</div></div></div><div id=won hidden>Puzzle Solved!<div tabindex=0 id=next>Next difficulty</div></div>
 <script>
-const P=location.pathname.includes('daily')?'%P6%':'%P%', n=Math.round(Math.sqrt(P.length)), S=450/n;
-const val=[...P].map(Number), given=val.map(Boolean), notes=val.map(()=>new Set()); let sel=-1, pen=false, playing=false;
-const board=document.getElementById('board'); board.style.width=board.style.height=450+'px';
-const cells=[];
-for(let i=0;i<n*n;i++){const b=document.createElement('button');b.type='button';b.setAttribute('role','button');b.tabIndex=0;b.setAttribute('aria-label','cell-r'+Math.floor(i/n)+'c'+(i%n));
- b.style.cssText=`position:absolute;left:${(i%n)*S}px;top:${Math.floor(i/n)*S}px;width:${S}px;height:${S}px`;b.addEventListener('click',()=>{if(playing){sel=i;draw();}});board.appendChild(b);cells.push(b);}
+let P, n, S, val, given, notes, ghost, sel=-1, pen=false, playing=false, cells=[];
+const board=document.getElementById('board');
+// a new grid: new cells; like the real site, the cells keep the last grid's digits, faded out (opacity 0), where the new grid is empty
+function load(p){const old=val||[];P=p;n=Math.round(Math.sqrt(P.length));S=450/n;val=[...P].map(Number);given=val.map(Boolean);notes=val.map(()=>new Set());ghost=val.map((v,i)=>v?0:(old[i]||1+i%n));sel=-1;
+ board.innerHTML='';cells=[];
+ for(let i=0;i<n*n;i++){const b=document.createElement('button');b.type='button';b.setAttribute('role','button');b.tabIndex=0;b.setAttribute('aria-label','cell-r'+Math.floor(i/n)+'c'+(i%n));
+  b.style.cssText=`position:absolute;left:${(i%n)*S}px;top:${Math.floor(i/n)*S}px;width:${S}px;height:${S}px`;b.addEventListener('click',()=>{if(playing){sel=i;draw();}});board.appendChild(b);cells.push(b);}
+ draw();}
 function draw(){cells.forEach((b,i)=>{const v=playing?val[i]:0, on=i===sel?'<div style="position:absolute;inset:4px;border-radius:50%;background-color:rgb(110, 71, 21)"></div>':'';
+ const faded=ghost[i]&&!v?`<div style="opacity:0;transform:scale(.6)"><div style="font-family:Inter-SemiBold;font-size:${S*.52}px">${ghost[i]}</div></div>`:'';
  if(v&&given[i]) b.innerHTML=`<div><div style="position:absolute;inset:0px">${on}<div style="font-family:Inter-Bold;font-size:${S*.52}px">${v}</div></div></div>`;
  else if(v) b.innerHTML=`<div>${on}<div style="transform:scale(1)"><div style="font-family:Inter-SemiBold;font-size:${S*.52}px">${v}</div></div></div>`;
- else if(notes[i].size) b.innerHTML=`<div>${on}<div><div>${[...notes[i]].sort().map(d=>`<div class=nt style="font-family:Inter-Medium;font-size:${S*.19}px">${d}</div>`).join('')}</div></div></div>`;
- else b.innerHTML=`<div>${on}</div>`;});}
+ else if(notes[i].size) b.innerHTML=`<div>${on}${faded}<div><div>${[...notes[i]].sort().map(d=>`<div class=nt style="font-family:Inter-Medium;font-size:${S*.19}px">${d}</div>`).join('')}</div></div></div>`;
+ else b.innerHTML=`<div>${on}${faded}</div>`;});
+ if(playing&&!val.includes(0)){document.getElementById('won').hidden=false;}}
 function side(){document.getElementById('side').innerHTML='<div aria-label=Notes tabindex=0><div><svg width=20 height=20 fill="'+(pen?'#ffffff':'#989795')+'"><path d="M1 1h18v18z"/></svg></div></div><div aria-label=Erase tabindex=0>Erase</div>';
  const nb=document.querySelector('[aria-label=Notes]');nb.addEventListener('click',()=>{pen=!pen;nb.querySelector('svg').setAttribute('fill',pen?'#ffffff':'#989795');});
  document.querySelector('[aria-label=Erase]').addEventListener('click',()=>{if(sel>=0&&!given[sel]){val[sel]=0;notes[sel].clear();draw();}});}
 document.getElementById('start').addEventListener('click',()=>{playing=true;side();draw();});
+document.getElementById('next').addEventListener('click',()=>{document.getElementById('won').hidden=true;load('%P%');});   // Easy (6×6) → Medium (9×9)
 document.addEventListener('keydown',e=>{if(!playing||sel<0||given[sel])return;const k=e.keyCode;
  if(k>=49&&k<49+n){const d=k-48;if(pen){if(!val[sel])notes[sel].has(d)?notes[sel].delete(d):notes[sel].add(d);}else{val[sel]=d;notes[sel].clear();}draw();}
  else if(k===8||k===46){val[sel]=0;notes[sel].clear();draw();}});
-draw();
+load(location.pathname.includes('daily')?'%P6%':'%P%');
 </script></body></html>""".replace('%P6%',P6).replace('%P%',P)
 
 PAGES = {

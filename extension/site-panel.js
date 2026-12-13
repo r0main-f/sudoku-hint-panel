@@ -212,7 +212,8 @@
       <div class="sdkh2-row"><button class="b" data-act="assist" title="The easiest hint left: where to look, then what, then why">🧭 Assist</button><button class="b" data-act="one" title="Show one next move">☝ ONE single</button></div>
       <div class="sdkh2-card" hidden></div>
       <div class="sdkh2-sec"><b>3 · Fill in</b><small>answers typed for you</small></div>
-      <div class="sdkh2-row"><button class="b" data-act="singles" title="Type the digit in every cell where only one fits">⚡ Fill singles</button><button class="b" data-act="finish" title="Type the rest of the solution, one digit at a time in the order you could find it (click twice)">🏁 Finish grid</button></div>
+      <div class="sdkh2-row"><button class="b" data-act="singles" title="Type the digit in every cell where only one fits">⚡ Fill singles</button><button class="b" data-act="turbo" title="Finish grid, turbo: the rest of the solution, one digit at a time in the order you could find it — simplest first — as fast as the site takes it (click twice)">🏁 Finish · turbo</button></div>
+      <div class="sdkh2-row one"><button class="b" data-act="human" title="Finish grid, human-style: the same order at a person's pace — quick easy steps, slow hard ones, the odd hesitation (about 1 to 3 minutes). Click again to stop (click twice to confirm)">🚶 Finish · human-style</button></div>
       <details class="sdkh2-adv"><summary class="sdkh2-sec"><b>4 · Advanced</b><small>all hints at once</small></summary><ul class="sdkh2-cats"></ul></details>
       <p class="sdkh2-status"></p>
       <p class="sdkh2-fair">For learning: please don't use hints in ranked or competitive games.</p>
@@ -223,9 +224,9 @@
   setInterval(mount, 2000);   // some sites rebuild the page body
 
   let statusT = 0;
-  function status(msg, kind = '') {
+  function status(msg, kind = '', keep = Math.max(6000, msg.length * 70)) {   // keep 0: until the next message
     const el = $p('.sdkh2-status'); el.textContent = msg; el.className = 'sdkh2-status ' + kind;
-    clearTimeout(statusT); statusT = setTimeout(() => { el.textContent = ''; }, Math.max(6000, msg.length * 70));
+    clearTimeout(statusT); if (keep) statusT = setTimeout(() => { el.textContent = ''; }, keep);
   }
 
   // the notes the engine works from: the site's own when it has them, otherwise
@@ -390,6 +391,38 @@
   }
 
   // ---------------------------------------------------------------- actions
+  // Finish grid, human-style: one digit at a time at a person's pace (pace.js), stopping on ■ Stop,
+  // or when the grid changes under it (the player's move, a new game).
+  const finishing = { mode: null, stop: false };
+  const FINISH_LABEL = { turbo: '🏁 Finish · turbo', human: '🚶 Finish · human-style' };
+  async function finishHuman(steps, btn) {
+    const pacer = createPacer(E), expect = st.grid.slice();
+    finishing.mode = 'human'; finishing.stop = false;
+    btn.textContent = '■ Stop'; btn.classList.add('running');
+    status(`Human-style: ${steps.length} digits, ${sdkhRoughly(pacer.estimate(steps))} — click ■ Stop to stop.`, 'ok', 0);
+    let placed = 0, end = '';
+    try {
+      for (const step of steps) {
+        const pause = pacer.next(step);
+        status(`Human-style ${placed + 1}/${steps.length} · ${E.TECH_NAMES[step.tech]} (${pause.why})…`, 'ok', 0);
+        for (let t = 0; t < pause.ms && !finishing.stop; t += 100) await sleep(Math.min(100, pause.ms - t));
+        if (finishing.stop) { end = 'stop'; break; }
+        if (!st || st.grid.length !== expect.length || st.grid.some((v, j) => v !== expect[j])) { end = 'changed'; break; }
+        if (!(await put([[step.i, step.d]], 10))) { end = 'refused'; break; }
+        expect[step.i] = step.d; placed++;
+        await sleep(150);   // the site's new state comes back before the next comparison
+      }
+    } finally {
+      finishing.mode = null;
+      btn.textContent = FINISH_LABEL.human; btn.classList.remove('running');
+    }
+    const n = `${placed} digit${placed === 1 ? '' : 's'}`;
+    if (end === 'stop') status(`Stopped after ${n}.`, 'warn');
+    else if (end === 'changed') status(`Stopped after ${n}: the grid changed (your move, or a new game).`, 'warn');
+    else if (end === 'refused') status(`Stopped after ${n}: the site did not take the digit.`, 'err');
+    else status(`Finished at human pace: ${n}, simplest first.`, 'ok');
+  }
+
   async function act(name, btn) {
     if (!st) return;
     switch (name) {
@@ -424,19 +457,25 @@
         const moves = a.singles.map((sg) => [sg.i, sg.d]);
         await put(moves); status(`Filled ${moves.length} cell${moves.length > 1 ? 's' : ''}.`, 'ok'); break;
       }
-      case 'finish': {
+      case 'turbo': case 'human': {
+        if (finishing.mode === name) { finishing.stop = true; return; }   // the running human-style button is ■ Stop
+        if (finishing.mode) return;
         if (!btn.classList.contains('armed')) {
           btn.classList.add('armed'); btn.textContent = 'Click to confirm';
-          setTimeout(() => { btn.classList.remove('armed'); btn.textContent = '🏁 Finish grid'; }, 4000);
+          setTimeout(() => { if (finishing.mode !== name) { btn.classList.remove('armed'); btn.textContent = FINISH_LABEL[name]; } }, 4000);
           return;
         }
-        btn.classList.remove('armed'); btn.textContent = '🏁 Finish grid';
+        btn.classList.remove('armed'); btn.textContent = FINISH_LABEL[name];
         const path = E.solvePath(st.grid);
         if (!path) return status('A digit on the board is wrong (red): fix it first.', 'err');
         view = null; render();
-        status(`Finishing: ${path.steps.length} digits, simplest first…`, 'ok');
-        await put(path.steps.map((s) => [s.i, s.d]), 40);
-        status('Finished.', 'ok'); break;
+        if (name === 'turbo') {
+          status(`Finishing: ${path.steps.length} digits, simplest first…`, 'ok');
+          await put(path.steps.map((s) => [s.i, s.d]), 40);
+          status('Finished.', 'ok'); break;
+        }
+        await finishHuman(path.steps, btn);
+        break;
       }
     }
   }

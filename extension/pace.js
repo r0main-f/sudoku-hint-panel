@@ -1,0 +1,71 @@
+// Sudoku Hint Panel — the pace of "Finish · human-style": how long a person would
+// pause before each digit of the solving path. No DOM; used by the panel on
+// sudoku.com, on the other sites and on the "any grid" page.
+//   const pacer = createPacer(engine);           // one per run
+//   createPacer(engine, { scale: 0.02 })          // 50× faster: the tests (data-sdkh-pace-scale on <html>)
+//   const { ms, why } = pacer.next(step);         // step = { i, d, tech } from solvePath
+//   pacer.estimate(steps)                         // rough total, in ms, before starting
+// What it imitates:
+//   - a look over the grid before the first digit;
+//   - easy steps quickly, harder techniques slowly, and longer still when the solver
+//     reaches a technique harder than the one before (a new idea to find);
+//   - runs of the same digit, or of cells close together, go faster;
+//   - now and then a hesitation, rarely a long one;
+//   - the eye and hand travel from the last cell to the next.
+(function (root) {
+  'use strict';
+  function createPacer(E, opts = {}) {
+    const rnd = opts.random || Math.random;
+    const speed = opts.scale > 0 ? opts.scale : 1;
+    const size = E.N <= 6 ? 0.7 : E.N >= 12 ? 1.25 : 1;   // a 6×6 is scanned faster, a 16×16 slower
+    let prev = null, prevTech = 0;
+    const gauss = () => { let u = 0, v = 0; while (!u) u = rnd(); while (!v) v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+    const around = (median, spread = 0.35) => median * Math.exp(spread * gauss());   // most pauses near the median, a few much longer
+    const rc = (i) => [Math.floor(i / E.N), i % E.N];
+
+    function next(s) {
+      const tech = Math.max(1, s.tech || 1);
+      let ms = 1100 * Math.pow(1.5, tech - 1), why = 'thinking';   // 1.1 s for a hidden single, ~4 s for pairs, ~11 s for chains…
+      if (!prev) { ms += 2500; why = 'looking over the grid'; }
+      else {
+        if (tech > prevTech && tech >= 4) { ms *= 1.7; why = 'looking for a new idea'; }
+        const [r, c] = rc(s.i), [pr, pc] = rc(prev.i);
+        const near = r === pr || c === pc || E.boxOf(s.i) === E.boxOf(prev.i);
+        if (s.d === prev.d && tech <= 3) { ms *= 0.55; why = 'same digit again'; }
+        else if (near && tech <= 3) { ms *= 0.8; why = 'next door'; }
+        ms += 35 * (Math.abs(r - pr) + Math.abs(c - pc));   // moving to the cell
+      }
+      ms = around(ms);
+      const h = rnd();
+      if (h < 0.03) { ms += 6000 + rnd() * 5000; why = 'a long hesitation'; }
+      else if (h < 0.11) { ms += 1800 + rnd() * 2700; why = 'a hesitation'; }
+      ms = Math.round(Math.min(25000, Math.max(350, ms * size)) * speed);
+      prev = s; prevTech = tech;
+      return { ms, why };
+    }
+    // the median pace, without the random part: to tell the player roughly how long it will take
+    function estimate(steps) {
+      let t = 0, p = null, pt = 0;
+      for (const s of steps) {
+        const tech = Math.max(1, s.tech || 1);
+        let ms = 1100 * Math.pow(1.5, tech - 1);
+        if (!p) ms += 2500;
+        else {
+          if (tech > pt && tech >= 4) ms *= 1.7;
+          if (s.d === p.d && tech <= 3) ms *= 0.55;
+          ms += 35 * 4;
+        }
+        t += (ms * Math.exp(0.35 * 0.35 / 2) + 0.08 * 3150 + 0.03 * 8500) * size;   // mean of the spread and of the hesitations
+        p = s; pt = tech;
+      }
+      return Math.round(t * speed);
+    }
+    return { next, estimate };
+  }
+  // the speed the tests ask for (an attribute on the page's <html>, seen by every script of the page)
+  const testScale = () => { try { return +document.documentElement.dataset.sdkhPaceScale || 1; } catch (e) { return 1; } };
+  // "about 2 min" / "about 40 s"
+  const roughly = (ms) => (ms < 55000 ? `about ${Math.max(5, Math.round(ms / 5000) * 5)} s` : `about ${Math.round(ms / 60000)} min`);
+  if (typeof module !== 'undefined' && module.exports) module.exports = { createPacer, roughly };
+  else { root.createPacer = (E, o = {}) => createPacer(E, { scale: testScale(), ...o }); root.sdkhRoughly = roughly; }
+})(typeof globalThis !== 'undefined' ? globalThis : this);

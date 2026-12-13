@@ -70,6 +70,7 @@ button:hover { background: #eef2fb; }
 button.main { background: var(--accent); border-color: var(--accent); color: #fff; }
 button.on { background: #325aaf; border-color: #325aaf; color: #fff; }
 button.armed { background: #fff3e0; border-color: #ef6c00; color: #b45200; }
+button.running { background: #fff3e0; border-color: #ef6c00; color: #b45200; font-weight: 600; }   /* human-style finish: ■ Stop */
 button:disabled { opacity: .5; cursor: default; }
 .check { margin: 2px 0; font-size: 12.5px; min-height: 1.3em; }
 .check.ok { color: #2e7d4f; } .check.warn { color: #b45200; } .check.err { color: var(--red); }

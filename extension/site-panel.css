@@ -45,10 +45,12 @@
 .sdkh2-sec b { font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #3b56a6; white-space: nowrap; }
 .sdkh2-sec small { margin-left: auto; font-size: 10.5px; color: #8a93a8; white-space: nowrap; }
 .sdkh2-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.sdkh2-row.one { grid-template-columns: 1fr; margin-top: 6px; }
 .sdkh2-panel button.b { font: inherit; font-size: 12.5px; padding: 5px 6px; border-radius: 7px; border: 1px solid #cdd6e8; background: #f4f7fd; color: #1d2433; cursor: pointer; white-space: nowrap; }
 .sdkh2-panel button.b:hover { background: #e9eefa; }
 .sdkh2-panel button.b.on { background: #325aaf; border-color: #325aaf; color: #fff; }
 .sdkh2-panel button.b.armed { background: #fff3e0; border-color: #ef6c00; color: #b45200; }
+.sdkh2-panel button.b.running { background: #fff3e0; border-color: #ef6c00; color: #b45200; font-weight: 600; }   /* human-style finish: ■ Stop */
 .sdkh2-links-row { margin-top: 4px; text-align: right; }
 .sdkh2-panel button.lnk { font: inherit; font-size: 11.5px; background: none; border: 0; color: #5b6b93; cursor: pointer; padding: 0; }
 .sdkh2-panel button.lnk:hover { color: #325aaf; text-decoration: underline; }

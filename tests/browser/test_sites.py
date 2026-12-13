@@ -10,6 +10,12 @@ from site_mocks import PAGES
 EXT = os.path.join(os.path.dirname(os.path.dirname(HERE)), 'extension')
 only = sys.argv[1:]
 fails = []
+# in the classic.game stand-in: the player types the right digit in the first empty cell (9×9)
+SOLVE_ONE = """(() => { const g = val.slice(), ok = (i, d) => { const r = Math.floor(i / 9), c = i % 9;
+  for (let k = 0; k < 9; k++) if (g[r * 9 + k] === d || g[k * 9 + c] === d || g[(Math.floor(r / 3) * 3 + Math.floor(k / 3)) * 9 + Math.floor(c / 3) * 3 + k % 3] === d) return false; return true; };
+  const go = () => { const i = g.indexOf(0); if (i < 0) return true; for (let d = 1; d <= 9; d++) if (ok(i, d)) { g[i] = d; if (go()) return true; g[i] = 0; } return false; };
+  go(); const k = val.indexOf(0); val[k] = g[k]; draw(); })()"""
+
 def check(cond, what):
     print(('   ✓ ' if cond else '   ✗ ') + what)
     if not cond: fails.append(what)
@@ -93,13 +99,33 @@ with sync_playwright() as p:
         ui.click('.sdkh2-card [data-act=apply]'); pg.wait_for_timeout(700)
         check('Done' in t('.sdkh2-status'), 'Apply typed the digit in the game')
         ui.click('.sdkh2-panel [data-act=assist]')
-        ui.click('.sdkh2-panel [data-act=finish]'); ui.click('.sdkh2-panel [data-act=finish]'); pg.wait_for_timeout(5000)
-        check(t('.sdkh2-grade') in ('0/10', 'solved') and 'Finished' in t('.sdkh2-status'), f"Finish grid solved it in the game ({t('.sdkh2-grade')})")
+        # Finish · human-style: ■ Stop stops it (at 0.3× the human pace)
+        pace = lambda x: ui.evaluate(f"document.documentElement.dataset.sdkhPaceScale = '{x}'")
+        pace(0.3); ui.click('.sdkh2-panel [data-act=human]'); ui.click('.sdkh2-panel [data-act=human]'); pg.wait_for_timeout(3500)
+        running = t('.sdkh2-panel [data-act=human]')
+        ui.click('.sdkh2-panel [data-act=human]'); pg.wait_for_timeout(600)
+        stopped = t('.sdkh2-status')
+        check(running == '■ Stop' and stopped.startswith('Stopped after') and not stopped.startswith('Stopped after 0 ') and t('.sdkh2-grade') not in ('0/10', 'solved')
+              and t('.sdkh2-panel [data-act=human]') == '🚶 Finish · human-style', f'human-style: ■ Stop stops it ({stopped[:40]})')
+        if 'classic.game' in url and not small:   # the player types a digit meanwhile: it stops by itself
+            pace(0.3); ui.click('.sdkh2-panel [data-act=human]'); ui.click('.sdkh2-panel [data-act=human]'); pg.wait_for_timeout(1500)
+            frame.evaluate(SOLVE_ONE); pg.wait_for_timeout(2500)
+            check('the grid changed' in t('.sdkh2-status'), 'human-style stops when the player types meanwhile: ' + t('.sdkh2-status')[:60])
+        human = any(k in url for k in ('nytimes', 'livesudoku')) or small
+        if human:   # the rest at human pace (50× faster for the test)
+            pace(0.02); ui.click('.sdkh2-panel [data-act=human]'); ui.click('.sdkh2-panel [data-act=human]')
+            for _ in range(60):
+                pg.wait_for_timeout(500)
+                if not t('.sdkh2-status').startswith('Human-style'): break
+            check(t('.sdkh2-grade') in ('0/10', 'solved') and 'Finished at human pace' in t('.sdkh2-status'), f"Finish · human-style solved it in the game ({t('.sdkh2-status')[:50]})")
+        else:
+            ui.click('.sdkh2-panel [data-act=turbo]'); ui.click('.sdkh2-panel [data-act=turbo]'); pg.wait_for_timeout(5000)
+            check(t('.sdkh2-grade') in ('0/10', 'solved') and 'Finished' in t('.sdkh2-status'), f"Finish · turbo solved it in the game ({t('.sdkh2-grade')})")
         if small:   # the next grid (Next difficulty: a 9×9), with the last grid's digits left faded out in its cells
             frame.click('#next'); pg.wait_for_timeout(1500)
             check(t('.sdkh2-grade') == '7/10' and 'Single options20' in t('.sdkh2-cats') and not t('.sdkh2-card'), f"next grid read right: 9×9, badge {t('.sdkh2-grade')}, no false wrong digit")
-            ui.click('.sdkh2-panel [data-act=finish]'); ui.click('.sdkh2-panel [data-act=finish]'); pg.wait_for_timeout(5000)
-            check(t('.sdkh2-grade') == '0/10' and 'Finished' in t('.sdkh2-status'), 'and finished it too')
+            ui.click('.sdkh2-panel [data-act=turbo]'); ui.click('.sdkh2-panel [data-act=turbo]'); pg.wait_for_timeout(5000)
+            check(t('.sdkh2-grade') == '0/10' and 'Finished' in t('.sdkh2-status'), 'and finished it too (turbo)')
         check(not errs, 'no page errors ' + (str(errs) if errs else ''))
         pg.close()
     ctx.close()

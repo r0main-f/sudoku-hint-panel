@@ -21,3 +21,4 @@ jobs:
         with: { python-version: '3.12' }
       - run: pip install playwright && python -m playwright install --with-deps chromium
       - run: python tests/browser/test_sites.py
+      - run: python tests/browser/test_sudoku_com.py

@@ -338,7 +338,12 @@
 
   // Finish grid: type the rest of the solution, one digit at a time, in the
   // order a person could find it — simplest techniques first (asks for a second click).
-  async function finishGrid() {
+  //   turbo        as fast as the game takes it;
+  //   human-style  at a person's pace (pace.js): quick easy steps, slow hard ones, hesitations.
+  //                Click the button again to stop; it stops by itself if the grid changes under it.
+  const finishing = { mode: null, stop: false };
+  const FINISH_LABEL = { turbo: '🏁 Finish · turbo', human: '🚶 Finish · human-style' };
+  async function finishGrid(mode = 'turbo') {
     const st = readState();
     if (st.error) return status(st.error, 'err');
     if (pageInfo().type === 'killer') return status('Finish grid isn’t available for Killer puzzles (cages aren’t used).', 'warn');
@@ -346,37 +351,70 @@
     if (!st.grid.includes(0)) return status('The grid is already complete.', 'ok');
     const path = solvePath(st.grid);
     if (!path) return status('No solution fits the digits on the board — check for a mistake.', 'err');
-    const todo = path.steps;
+    const todo = path.steps, human = mode === 'human';
+    const pacer = human ? createPacer(ENGINE) : null;
 
     const wasOn = pencilOn();
     if (!(await setPencil(false))) return status('Could not switch pencil mode off.', 'err');
-    let first = true, hardest = 0;
-    for (const { i, d, tech } of todo) {
-      status(`Finishing: ${TECH_NAMES[tech]}…`, 'ok');
-      selectCell(i);
-      await sleep(STEP_DELAY);
-      const before = first ? readState().raw : null;
-      pressDigit(d);
-      if (first) {
-        first = false;
-        const now = await waitForChange(before);
-        if (!now || now.grid[i] !== d) { await setPencil(wasOn); return status('The game did not accept the input — stopped.', 'err'); }
+    finishing.mode = mode; finishing.stop = false;
+    const btn = panel.querySelector(`[data-act="${mode}"]`);
+    if (human && btn) { btn.textContent = '■ Stop'; btn.classList.add('sdkh-running'); }
+    if (human) status(`Human-style: ${todo.length} digits, ${sdkhRoughly(pacer.estimate(todo))} — click ■ Stop to stop.`, 'ok', 0);
+    const expect = st.grid.slice();
+    let first = true, hardest = 0, placed = 0, why = '';
+    try {
+      for (const step of todo) {
+        const { i, d, tech } = step;
+        if (human) {
+          // think, move to the cell, a short beat, then type
+          const pause = pacer.next(step);
+          why = pause.why;
+          status(`Human-style ${placed + 1}/${todo.length} · ${TECH_NAMES[tech]} (${why})…`, 'ok', 0);
+          for (let t = 0; t < pause.ms * 0.8 && !finishing.stop; t += 100) await sleep(Math.min(100, pause.ms * 0.8 - t));
+          if (finishing.stop) break;
+          const now = readState();
+          if (now.error || now.grid.some((v, j) => v !== expect[j])) { why = 'changed'; break; }
+          selectCell(i);
+          await sleep(pause.ms * 0.2);
+          if (finishing.stop) break;
+        } else {
+          status(`Finishing: ${TECH_NAMES[tech]}…`, 'ok');
+          selectCell(i);
+          await sleep(STEP_DELAY);
+        }
+        const before = first ? readState().raw : null;
+        pressDigit(d);
+        if (first) {
+          first = false;
+          const now = await waitForChange(before);
+          if (!now || now.grid[i] !== d) return status('The game did not accept the input — stopped.', 'err');
+        }
+        expect[i] = d; placed++;
+        hardest = Math.max(hardest, tech);
+        await sleep(STEP_DELAY);
+        if (human) render(true);
       }
-      hardest = Math.max(hardest, tech);
-      await sleep(STEP_DELAY);
+    } finally {
+      await setPencil(wasOn);
+      finishing.mode = null;
+      if (btn) { btn.textContent = FINISH_LABEL[mode]; btn.classList.remove('sdkh-running'); }
     }
-    await setPencil(wasOn);
-    status(`Finished: ${todo.length} digit${todo.length === 1 ? '' : 's'}, simplest first — hardest step: ${TECH_NAMES[hardest]}.`
+    if (finishing.stop) return status(`Stopped after ${placed} digit${placed === 1 ? '' : 's'}.`, 'warn');
+    if (why === 'changed') return status(`Stopped after ${placed} digit${placed === 1 ? '' : 's'}: the grid changed (your move, or the game ended).`, 'warn');
+    status(`Finished${human ? ' at human pace' : ''}: ${todo.length} digit${todo.length === 1 ? '' : 's'}, simplest first — hardest step: ${TECH_NAMES[hardest]}.`
       + (path.unreached ? ` ${path.unreached} of them needed more than the panel's techniques and came from the solution.` : ''), 'ok');
   }
-  let finishArmed = 0;   // first click arms the button, a second click within 4 s runs it
-  function finishClick(btn) {
-    if (Date.now() - finishArmed < 4000) { finishArmed = 0; btn.textContent = '🏁 Finish grid'; btn.classList.remove('sdkh-armed'); run(finishGrid); return; }
-    finishArmed = Date.now();
+  const finishArmed = { turbo: 0, human: 0 };   // first click arms the button, a second click within 4 s runs it
+  function finishClick(btn, mode) {
+    if (finishing.mode === mode) { finishing.stop = true; return; }   // the running human-style button is ■ Stop
+    if (busy) return;
+    if (Date.now() - finishArmed[mode] < 4000) { finishArmed[mode] = 0; btn.textContent = FINISH_LABEL[mode]; btn.classList.remove('sdkh-armed'); run(() => finishGrid(mode)); return; }
+    finishArmed[mode] = Date.now();
     btn.textContent = 'Click to confirm';
     btn.classList.add('sdkh-armed');
-    setTimeout(() => { if (Date.now() - finishArmed >= 3900) { btn.textContent = '🏁 Finish grid'; btn.classList.remove('sdkh-armed'); } }, 4000);
+    setTimeout(() => { if (Date.now() - finishArmed[mode] >= 3900 && finishing.mode !== mode) { btn.textContent = FINISH_LABEL[mode]; btn.classList.remove('sdkh-armed'); } }, 4000);
   }
+
 
   // ---------------------------------------------------------------- display
   // Philosophy: every category is always computed. The panel says whether help
@@ -918,7 +956,10 @@
       <div class="sdkh-sec"><b>3 · Fill in</b><small>answers typed for you</small></div>
       <div class="sdkh-actions">
         <button data-act="fill" title="Alt+Shift+F — type the digit into every single-option cell">⚡ Fill singles</button>
-        <button data-act="finish" class="sdkh-finish-btn" title="Types the rest of the solution one digit at a time, in the order you could find it: simplest techniques first (click twice to confirm)">🏁 Finish grid</button>
+        <button data-act="turbo" class="sdkh-finish-btn" title="Finish grid, turbo: types the rest of the solution one digit at a time, in the order you could find it — simplest techniques first — as fast as the game takes it (click twice to confirm)">🏁 Finish · turbo</button>
+      </div>
+      <div class="sdkh-actions sdkh-actions-1">
+        <button data-act="human" class="sdkh-finish-btn sdkh-human-btn" title="Finish grid, human-style: the same order, at a person's pace — quick easy steps, slow hard ones, the odd hesitation (about 1 to 3 minutes). Click again to stop (click twice to confirm)">🚶 Finish · human-style</button>
       </div>
       <div class="sdkh-sec sdkh-sec-adv" title="Show / hide all the hint categories"><b><span class="sdkh-fold">▸</span> 4 · Advanced</b><small>all hints at once</small><i class="sdkh-adv-count"></i></div>
       <div class="sdkh-summary"></div>
@@ -1030,11 +1071,11 @@
   const expertCountEl = expertHead.querySelector('.sdkh-count');
   let statusTimer;
 
-  function status(msg, kind = '') {
+  function status(msg, kind = '', keep = 6000) {
     statusEl.textContent = msg;
     statusEl.className = 'sdkh-status ' + (kind ? 'sdkh-' + kind : '');
     clearTimeout(statusTimer);
-    statusTimer = setTimeout(() => { statusEl.textContent = ''; }, 6000);
+    if (keep) statusTimer = setTimeout(() => { statusEl.textContent = ''; }, keep);
   }
 
   // step 1 = visible on the board as it is; step n = needs the erasures of earlier hints
@@ -1156,7 +1197,7 @@
     if (b.dataset.act === 'cand') run(() => fillCandidates(false));
     else if (b.dataset.act === 'opt') run(() => fillCandidates(true));
     else if (b.dataset.act === 'fill') run(fillSingles);
-    else if (b.dataset.act === 'finish') finishClick(b);
+    else if (b.dataset.act === 'turbo' || b.dataset.act === 'human') finishClick(b, b.dataset.act);
   });
 
   // ---------------------------------------------------------------- dragging

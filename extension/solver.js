@@ -315,10 +315,13 @@
     catsEl.innerHTML = MAIN_CATS.map(item).join('') + '<li class="exp">Expert</li>' + EXPERT_CATS.map(item).join('');
   }
   let statusTimer = 0;
-  function status(msg, kind = '') {
+  function status(msg, kind = '', keep = 6000) {   // keep 0: until the next message
     statusEl.textContent = msg; statusEl.className = 'status ' + kind;
-    clearTimeout(statusTimer); statusTimer = setTimeout(() => { statusEl.textContent = ''; }, 6000);
+    clearTimeout(statusTimer); if (keep) statusTimer = setTimeout(() => { statusEl.textContent = ''; }, keep);
   }
+  // Finish grid: turbo, or human-style at a person's pace (pace.js); ■ Stop stops it, so does a change to the grid
+  const finishing = { mode: null, stop: false };
+  const FINISH_LABEL = { turbo: '🏁 Finish · turbo', human: '🚶 Finish · human-style' };
 
   // ------------------------------------------------------------ actions
   async function act(name, btn) {
@@ -345,24 +348,45 @@
         snapshot(); a.singles.forEach((sg) => place(sg.i, sg.d, false)); changed();
         status(`Filled ${a.singles.length} cell${a.singles.length > 1 ? 's' : ''}.`, 'ok'); break;
       }
-      case 'finish': {
+      case 'turbo': case 'human': {
+        if (finishing.mode === name) { finishing.stop = true; return; }   // the running human-style button is ■ Stop
+        if (finishing.mode) return;
         if (!btn.classList.contains('armed')) {
           btn.classList.add('armed'); btn.textContent = 'Click to confirm';
-          setTimeout(() => { btn.classList.remove('armed'); btn.textContent = '🏁 Finish grid'; }, 4000);
+          setTimeout(() => { if (finishing.mode !== name) { btn.classList.remove('armed'); btn.textContent = FINISH_LABEL[name]; } }, 4000);
           return;
         }
-        btn.classList.remove('armed'); btn.textContent = '🏁 Finish grid';
+        btn.classList.remove('armed'); btn.textContent = FINISH_LABEL[name];
         const r = await ask(['count', 'path']);
         if (!r.path) return status('No solution fits these digits.', 'err');
         snapshot();
         view = null;
-        for (const s of r.path.steps) {
-          place(s.i, s.d, false); sel = s.i;
-          status(`Finishing: ${E.TECH_NAMES[s.tech]}…`, 'ok');
-          paint(newDeco());
-          await new Promise((ok) => setTimeout(ok, N > 9 ? 25 : 60));
+        const steps = r.path.steps, human = name === 'human', pacer = human ? createPacer(E) : null, expect = grid.slice();
+        finishing.mode = name; finishing.stop = false;
+        if (human) { btn.textContent = '■ Stop'; btn.classList.add('running'); status(`Human-style: ${steps.length} digits, ${sdkhRoughly(pacer.estimate(steps))} — click ■ Stop to stop.`, 'ok', 0); }
+        let placed = 0, end = '';
+        try {
+          for (const s of steps) {
+            if (human) {
+              const pause = pacer.next(s);
+              status(`Human-style ${placed + 1}/${steps.length} · ${E.TECH_NAMES[s.tech]} (${pause.why})…`, 'ok', 0);
+              for (let t = 0; t < pause.ms && !finishing.stop; t += 100) await new Promise((ok) => setTimeout(ok, Math.min(100, pause.ms - t)));
+              if (finishing.stop) { end = 'stop'; break; }
+              if (grid.some((v, j) => v !== expect[j])) { end = 'changed'; break; }
+            } else status(`Finishing: ${E.TECH_NAMES[s.tech]}…`, 'ok');
+            place(s.i, s.d, false); sel = s.i; expect[s.i] = s.d; placed++;
+            paint(newDeco());
+            if (!human) await new Promise((ok) => setTimeout(ok, N > 9 ? 25 : 60));
+          }
+        } finally {
+          finishing.mode = null;
+          btn.textContent = FINISH_LABEL[name]; btn.classList.remove('running');
         }
-        changed(); status(`Finished: ${r.path.steps.length} digits, simplest first.` + (r.path.unreached ? ` ${r.path.unreached} came from the solution.` : ''), 'ok');
+        changed();
+        const n = `${placed} digit${placed === 1 ? '' : 's'}`;
+        if (end === 'stop') status(`Stopped after ${n}.`, 'warn');
+        else if (end === 'changed') status(`Stopped after ${n}: the grid changed.`, 'warn');
+        else status(`Finished${human ? ' at human pace' : ''}: ${steps.length} digits, simplest first.` + (r.path.unreached ? ` ${r.path.unreached} came from the solution.` : ''), 'ok');
         break;
       }
     }

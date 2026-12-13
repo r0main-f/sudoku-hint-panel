@@ -15,7 +15,7 @@ TOOLS = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.dirname(TOOLS)
 EXT = os.path.join(os.path.dirname(STORE), 'extension')
 CSS = open(os.path.join(EXT, 'content.css')).read()
-JS = '\n'.join(open(os.path.join(EXT, f)).read() for f in ['engine.js', 'explain.js', 'content.js'])
+JS = '\n'.join(open(os.path.join(EXT, f)).read() for f in ['engine.js', 'explain.js', 'pace.js', 'content.js'])
 only = set(sys.argv[1:])
 want = lambda n: not only or str(n) in only
 

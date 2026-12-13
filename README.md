@@ -51,7 +51,7 @@ Listed from the simplest help to the most advanced, as in the panel. A technique
 
 ![Expert techniques](store/screenshot-5-expert.png)
 
-On a test set of generated hard puzzles, the panel's own hints solve them all; on the very hardest grids ever designed, it may still run out — **🏁 Finish grid** always works.
+On a test set of generated hard puzzles, the panel's own hints solve them all; on the very hardest grids ever designed, it may still run out — **🏁 Finish grid** (turbo or human-style) always works.
 
 **Chained hints:** every erasure a hint allows is applied and the search runs again until nothing new appears, so hints that only exist after earlier ones are found too. They are tagged **step 2, step 3…**.
 
@@ -68,7 +68,8 @@ The panel is laid out by how much help you want, from least to most. **4 · Adva
 | **2 · Step by step assist** — one hint at a time | 🧭 Assist | Alt+Shift+A | One hint at a time, easiest first — where, then what, then why. Alt+Shift+A again reveals the next level. |
 | | ☝ ONE single | Alt+Shift+O | Shows one single option (easiest first); click again for another. |
 | **3 · Fill in** — answers typed for you | ⚡ Fill singles | Alt+Shift+F | Types the digit into every single-option cell. |
-| | 🏁 Finish grid | — | Types the rest of the solution one digit at a time, in the order you could find it: simplest techniques first. For when you're stuck for good. Click twice to confirm. |
+| | 🏁 Finish · turbo | — | Types the rest of the solution one digit at a time, in the order you could find it: simplest techniques first, as fast as the game takes it. For when you're stuck for good. Click twice to confirm. |
+| | 🚶 Finish · human-style | — | The same order at a person's pace, to watch the grid being solved: quick easy steps, slow hard ones (longer still when a new technique is needed), runs of the same digit faster, the odd hesitation — about 1 minute for an easy grid, 2 to 3 for an extreme one. The status line names each step's technique. Click it again (■ Stop) to stop; it stops by itself if you type a digit meanwhile. Click twice to confirm. |
 | **4 · Advanced** — all hints at once | Category titles | Alt+Shift+H / L / P / K | Show or hide singles / pointing / pairs & triples / chains on the grid; **Expert techniques** unfolds the rest. |
 
 **Difficulty badge.** The title bar shows how hard what's left of the grid is, on sudoku.com's own scale: 1–2 Easy · 3–4 Medium · 5–6 Hard · 7–8 Expert · 9–10 Extreme. It counts the work needed to finish from here, always taking the easiest step, and how hard the hardest step is (calibrated on about 130 sudoku.com puzzles; a grid that needs forcing chains is 10/10). It goes down as you fill the grid and reads 0/10 when it's solved. Hover it for the matching level and the hardest technique.
@@ -91,6 +92,7 @@ Works on Classic and Killer games, the daily challenge and special editions (e.g
 sudoku.com draws its grid on a canvas, but keeps the live game (digits, notes, mistakes) in the page's local storage and loads each new puzzle from its own API. The extension:
 
 - `page-bridge.js` (runs in the page) notices when the game saves a move or loads a puzzle, so hints refresh instantly;
+- `pace.js` sets the pace of 🚶 Finish · human-style (no page code; tested by `tests/pace.js`).
 - `engine.js` is the solver: candidates, every technique above (chained until nothing new appears), the difficulty grade and the Finish grid order. It has no page code, works for any grid size (4×4, 6×6, 9×9, 12×12, 16×16…), and is what the tests run;
 - `explain.js` holds what each hint says (where to look, what, why) and the assist order;
 - `content.js` reads the game state, asks the engine, and draws a light overlay and the panel;
@@ -105,6 +107,7 @@ Notes you take are used once every empty cell has some (for example after **Cand
 `node tests/run.js` (Node 18+, no install) runs the engine tests, also on every push (GitHub Actions):
 - **9×9 continuity** — everything the panel can show (hints, singles, steps, notes checks, grade, Finish grid order, each technique) is fingerprinted on about 800 boards — real sudoku.com puzzles at every level, part-filled, with notes, with a note erased by mistake, and real played games — and must match the recorded fingerprints exactly;
 - **hint texts and assist order** — the same boards, fingerprinted for every text the panel shows and the order Assist follows;
+- **Finish on sudoku.com** — `python3 tests/browser/test_sudoku_com.py` plays the store's stand-in sudoku.com page: turbo and human-style solve it, ■ Stop stops, a digit typed meanwhile stops it.
 - **other sites** — `python3 tests/browser/test_sites.py` loads the extension in Chromium and plays each supported site's stand-in page (same DOM and controls as the real site) end to end: panel, badge, assist, Apply, Finish grid;
 - **every grid size** — 4×4, 6×6 (both box shapes), 9×9, 12×12 and 16×16 puzzles are generated and solved like a player: no hint may contradict the solution, every grid must be finished, and Finish grid's order must be valid.
 

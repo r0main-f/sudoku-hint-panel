@@ -5,6 +5,7 @@
 - `extension/content.js` — sudoku.com: reads the game, draws the panel and overlay, uses the engine as 9×9.
 - `extension/page-bridge.js` — runs in the page; signals saves and newly loaded puzzles.
 - `extension/explain.js` — what each hint says and the assist order (`createExplainer(engine)`); no DOM.
+- `extension/pace.js` — the pace of 🚶 Finish · human-style (`createPacer(engine)`); no DOM. Loaded wherever explain.js is.
 - `extension/sites.js` — one adapter per other site (NYT, Web Sudoku, LiveSudoku, sudoku-online.org, sudokuonline.io, classic.game): read the grid, type a digit; `read()` may report a box shape (`box: [2, 3]` on classic.game's 6×6) and the panel then runs the engine at that size.
 - `extension/site-panel.js|css` — the panel (top page) and overlay (grid's frame) on those sites; `extension/deco.js` — what to draw for a hint, shared with the any-grid page.
 - `extension/solver.html|js|css` + `solver-worker.js` — the "any grid" page (4×4 … 16×16), opened by the toolbar button (`background.js`).
@@ -14,6 +15,7 @@
 `tests/explain-9x9.js` for hint texts and assist order) and all grid sizes (`tests/sizes.js`). If a fingerprint changes on purpose, re-record with
 `node tests/golden-9x9.js --update` and say why in the commit.
 
+Finish (turbo and human-style) on sudoku.com: `python3 tests/browser/test_sudoku_com.py`.
 For the other sites: `python3 tests/browser/test_sites.py` (Playwright + Chromium) plays each site's
 stand-in page end to end. If a site changes its page, update its adapter in `sites.js` and its
 stand-in in `tests/browser/site_mocks.py` together.

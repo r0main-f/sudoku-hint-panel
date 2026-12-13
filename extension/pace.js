@@ -7,8 +7,10 @@
 //   pacer.estimate(steps)                         // rough total, in ms, before starting
 // What it imitates:
 //   - a look over the grid before the first digit;
-//   - easy steps quickly, harder techniques slowly, and longer still when the solver
+//   - easy steps quickly (a cell where only one digit fits fastest), harder techniques
+//     slowly, and longer still when the solver
 //     reaches a technique harder than the one before (a new idea to find);
+//   - fewer and shorter hesitations on the easy steps;
 //   - runs of the same digit, or of cells close together, go faster;
 //   - now and then a hesitation, rarely a long one;
 //   - the eye and hand travel from the last cell to the next.
@@ -22,41 +24,47 @@
     const gauss = () => { let u = 0, v = 0; while (!u) u = rnd(); while (!v) v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
     const around = (median, spread = 0.35) => median * Math.exp(spread * gauss());   // most pauses near the median, a few much longer
     const rc = (i) => [Math.floor(i / E.N), i % E.N];
+    // the median think time of a step: the singles quick (tech 3, only one digit fits, quickest), then ×1.5 per tier
+    const base = (tech) => (tech === 3 ? 550 : tech === 1 ? 750 : tech === 2 ? 950 : 1100 * Math.pow(1.5, tech - 1));
+    const easy = (tech) => tech <= 3;
+    const START = 2000, TRAVEL = 25;   // a look over the grid before the first digit; per cell moved
+    const HES = (tech) => (easy(tech) ? { p: 0.06, long: 0.015 } : { p: 0.11, long: 0.03 });   // hesitations, rarer on the easy steps
 
     function next(s) {
       const tech = Math.max(1, s.tech || 1);
-      let ms = 1100 * Math.pow(1.5, tech - 1), why = 'thinking';   // 1.1 s for a hidden single, ~4 s for pairs, ~11 s for chains…
-      if (!prev) { ms += 2500; why = 'looking over the grid'; }
+      let ms = base(tech), why = easy(tech) ? 'easy' : 'thinking';   // ~0.6 s for a cell with one digit left, ~4 s for pairs, ~11 s for chains…
+      if (!prev) { ms += START; why = 'looking over the grid'; }
       else {
         if (tech > prevTech && tech >= 4) { ms *= 1.7; why = 'looking for a new idea'; }
         const [r, c] = rc(s.i), [pr, pc] = rc(prev.i);
         const near = r === pr || c === pc || E.boxOf(s.i) === E.boxOf(prev.i);
-        if (s.d === prev.d && tech <= 3) { ms *= 0.55; why = 'same digit again'; }
-        else if (near && tech <= 3) { ms *= 0.8; why = 'next door'; }
-        ms += 35 * (Math.abs(r - pr) + Math.abs(c - pc));   // moving to the cell
+        if (s.d === prev.d && easy(tech)) { ms *= 0.6; why = 'same digit again'; }
+        else if (near && easy(tech)) { ms *= 0.8; why = 'next door'; }
+        ms += TRAVEL * (Math.abs(r - pr) + Math.abs(c - pc));   // moving to the cell
       }
-      ms = around(ms);
-      const h = rnd();
-      if (h < 0.03) { ms += 6000 + rnd() * 5000; why = 'a long hesitation'; }
-      else if (h < 0.11) { ms += 1800 + rnd() * 2700; why = 'a hesitation'; }
-      ms = Math.round(Math.min(25000, Math.max(350, ms * size)) * speed);
+      ms = around(ms, easy(tech) ? 0.3 : 0.35);
+      const h = rnd(), H = HES(tech);
+      if (h < H.long) { ms += 6000 + rnd() * 5000; why = 'a long hesitation'; }
+      else if (h < H.p) { ms += easy(tech) ? 1200 + rnd() * 1800 : 1800 + rnd() * 2700; why = 'a hesitation'; }
+      ms = Math.round(Math.min(25000, Math.max(300, ms * size)) * speed);
       prev = s; prevTech = tech;
       return { ms, why };
     }
     // the median pace, without the random part: to tell the player roughly how long it will take
     function estimate(steps) {
-      let t = 0, p = null, pt = 0;
+      let t = 0, p = null;
       for (const s of steps) {
-        const tech = Math.max(1, s.tech || 1);
-        let ms = 1100 * Math.pow(1.5, tech - 1);
-        if (!p) ms += 2500;
+        const tech = Math.max(1, s.tech || 1), H = HES(tech);
+        let ms = base(tech);
+        if (!p) ms += START;
         else {
-          if (tech > pt && tech >= 4) ms *= 1.7;
-          if (s.d === p.d && tech <= 3) ms *= 0.55;
-          ms += 35 * 4;
+          if (tech > Math.max(1, p.tech || 1) && tech >= 4) ms *= 1.7;
+          if (s.d === p.d && easy(tech)) ms *= 0.6;
+          ms += TRAVEL * 4;
         }
-        t += (ms * Math.exp(0.35 * 0.35 / 2) + 0.08 * 3150 + 0.03 * 8500) * size;   // mean of the spread and of the hesitations
-        p = s; pt = tech;
+        const spread = easy(tech) ? 0.3 : 0.35, short = easy(tech) ? 2100 : 3150;
+        t += (ms * Math.exp(spread * spread / 2) + (H.p - H.long) * short + H.long * 8500) * size;   // mean of the spread and of the hesitations
+        p = s;
       }
       return Math.round(t * speed);
     }

@@ -337,7 +337,8 @@
   }
 
   // Finish grid: type the rest of the solution, one digit at a time, in the
-  // order a person could find it — simplest techniques first (asks for a second click).
+  // order a person could find it — a cell where only one digit fits first, then the other
+  // singles, then the simplest technique that unlocks the next digit (asks for a second click).
   //   turbo        as fast as the game takes it;
   //   human-style  at a person's pace (pace.js): quick easy steps, slow hard ones, hesitations.
   //                Click the button again to stop; it stops by itself if the grid changes under it.
@@ -959,7 +960,7 @@
         <button data-act="turbo" class="sdkh-finish-btn" title="Finish grid, turbo: types the rest of the solution one digit at a time, in the order you could find it — simplest techniques first — as fast as the game takes it (click twice to confirm)">🏁 Finish · turbo</button>
       </div>
       <div class="sdkh-actions sdkh-actions-1">
-        <button data-act="human" class="sdkh-finish-btn sdkh-human-btn" title="Finish grid, human-style: the same order, at a person's pace — quick easy steps, slow hard ones, the odd hesitation (about 1 to 3 minutes). Click again to stop (click twice to confirm)">🚶 Finish · human-style</button>
+        <button data-act="human" class="sdkh-finish-btn sdkh-human-btn" title="Finish grid, human-style: the same order, at a person's pace — quick easy digits, slow hard ones, the odd hesitation (about half a minute to 2 minutes). Click again to stop (click twice to confirm)">🚶 Finish · human-style</button>
       </div>
       <div class="sdkh-sec sdkh-sec-adv" title="Show / hide all the hint categories"><b><span class="sdkh-fold">▸</span> 4 · Advanced</b><small>all hints at once</small><i class="sdkh-adv-count"></i></div>
       <div class="sdkh-summary"></div>

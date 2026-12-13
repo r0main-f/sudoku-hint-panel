@@ -213,7 +213,7 @@
       <div class="sdkh2-card" hidden></div>
       <div class="sdkh2-sec"><b>3 · Fill in</b><small>answers typed for you</small></div>
       <div class="sdkh2-row"><button class="b" data-act="singles" title="Type the digit in every cell where only one fits">⚡ Fill singles</button><button class="b" data-act="turbo" title="Finish grid, turbo: the rest of the solution, one digit at a time in the order you could find it — simplest first — as fast as the site takes it (click twice)">🏁 Finish · turbo</button></div>
-      <div class="sdkh2-row one"><button class="b" data-act="human" title="Finish grid, human-style: the same order at a person's pace — quick easy steps, slow hard ones, the odd hesitation (about 1 to 3 minutes). Click again to stop (click twice to confirm)">🚶 Finish · human-style</button></div>
+      <div class="sdkh2-row one"><button class="b" data-act="human" title="Finish grid, human-style: the same order at a person's pace — quick easy digits, slow hard ones, the odd hesitation (about half a minute to 2 minutes). Click again to stop (click twice to confirm)">🚶 Finish · human-style</button></div>
       <details class="sdkh2-adv"><summary class="sdkh2-sec"><b>4 · Advanced</b><small>all hints at once</small></summary><ul class="sdkh2-cats"></ul></details>
       <p class="sdkh2-status"></p>
       <p class="sdkh2-fair">For learning: please don't use hints in ranked or competitive games.</p>

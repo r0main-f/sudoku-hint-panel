@@ -665,9 +665,13 @@
       };
       let need = 0, given = 0;   // hardest erasing technique used since the last digit; digits given from the solution
       for (let guard = 0; guard < GUARD + 200 && grid.includes(0); guard++) {
-        let mv = hiddenIn(UNITS.slice(2 * N)), lvl = 1;
+        // the easiest first: a cell where only one digit is possible, then the only place for a digit in a box,
+        // then in a row or column (the tech numbers stay the grading scale's: 3, 1, 2)
+        let mv = null, lvl = 3;
+        const one = cand.findIndex((c) => c && c.size === 1);
+        if (one >= 0) mv = [one, [...cand[one]][0]];
+        if (!mv) { mv = hiddenIn(UNITS.slice(2 * N)); lvl = 1; }
         if (!mv) { mv = hiddenIn(UNITS.slice(0, 2 * N)); lvl = 2; }
-        if (!mv) { const i = cand.findIndex((c) => c && c.size === 1); if (i >= 0) { mv = [i, [...cand[i]][0]]; lvl = 3; } }
         if (mv) {
           if (mv[1] !== sol[mv[0]]) break;   // can't happen with a unique solution; stay safe
           put(mv[0], mv[1]); steps.push({ i: mv[0], d: mv[1], tech: Math.max(lvl, need) }); need = 0;

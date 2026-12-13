@@ -4,7 +4,7 @@
 Sudoku Hint Panel
 
 ## Résumé (132 car. max — la « description courte »)
-Apprenez les techniques de sudoku sur sudoku.com : des notes jusqu'à un indice à la fois, expliqué — au niveau d'aide choisi.
+Apprenez le sudoku sur sudoku.com, NYT, Web Sudoku et d'autres : des notes à un indice à la fois, expliqué, à votre niveau.
 
 ## Catégorie
 Jeux  *(alternative : Éducation)*
@@ -54,9 +54,9 @@ FAIR-PLAY
 Les parties normales de sudoku.com comptent aussi pour ses tournois et classements. Les indices y donnent un avantage que les autres joueurs n'ont pas — servez-vous-en pour apprendre, et jouez seul les parties classées.
 
 CONFIDENTIALITÉ
-Aucune donnée n'est collectée, stockée à distance ni envoyée. L'extension ne s'exécute que sur les pages de sudoku.com, lit l'état de la partie que le site garde dans votre propre navigateur, et ne demande aucune autre autorisation.
+Aucune donnée n'est collectée, stockée à distance ni envoyée. L'extension ne s'exécute que sur les pages de sudoku des sites ci-dessus (et sur sa propre page « any grid »), lit la grille affichée ou l'état de la partie que le site garde dans votre propre navigateur, et ne demande aucune autre autorisation.
 
 GRATUIT ET OPEN SOURCE
 Licence MIT. Code source, signalements et suggestions : https://github.com/r0main-f/sudoku-hint-panel
 
-Ni affilié à, ni approuvé ou sponsorisé par Easybrain ou sudoku.com. « sudoku.com » est mentionné uniquement pour indiquer le site avec lequel l'extension fonctionne.
+Ni affilié à, ni approuvé ou sponsorisé par Easybrain (sudoku.com), The New York Times ou les autres sites cités. Leurs noms sont mentionnés uniquement pour indiquer les sites avec lesquels l'extension fonctionne.

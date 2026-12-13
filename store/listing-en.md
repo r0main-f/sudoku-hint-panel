@@ -54,9 +54,9 @@ FAIR PLAY
 Regular games on sudoku.com also count for its tournaments and leaderboards. Hints give you an advantage other players don't have there — use them to learn, and play ranked games on your own.
 
 PRIVACY
-No data is collected, stored remotely or sent anywhere. The extension runs only on sudoku.com pages, reads the game state the site keeps in your own browser, and has no extra permissions.
+No data is collected, stored remotely or sent anywhere. The extension runs only on the sudoku pages of the sites above (and its own "any grid" page), reads the grid on screen or the game state the site keeps in your own browser, and has no extra permissions.
 
 FREE & OPEN SOURCE
 MIT licensed. Source code, issues and suggestions: https://github.com/r0main-f/sudoku-hint-panel
 
-Not affiliated with, endorsed by, or sponsored by Easybrain or sudoku.com. "sudoku.com" is used only to say which website the extension works with.
+Not affiliated with, endorsed by, or sponsored by Easybrain (sudoku.com), The New York Times or any of the other sites named. Their names are used only to say which websites the extension works with.

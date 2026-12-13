@@ -4,7 +4,7 @@ A free, open-source Chrome extension that helps you **learn sudoku techniques** 
 
 ![Overview](store/screenshot-1-overview.png)
 
-> Independent project — not affiliated with, endorsed by, or sponsored by Easybrain or sudoku.com.
+> Independent project — not affiliated with, endorsed by, or sponsored by Easybrain (sudoku.com), The New York Times or any of the other sites it works on.
 
 ## Learn at your own level
 

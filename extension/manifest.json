@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Sudoku Hint Panel",
   "short_name": "Sudoku Hints",
-  "version": "4.3.0",
+  "version": "5.0.0",
   "description": "Learn sudoku on sudoku.com, NYT, Web Sudoku and more: from notes to one hint at a time with its reasoning, at your level.",
   "minimum_chrome_version": "111",
   "icons": {

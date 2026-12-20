@@ -11,6 +11,8 @@
   const TAG = 'sdkh2';
   const send = (target, msg) => { try { target.postMessage({ [TAG]: msg }, '*'); } catch (e) { /* frame gone */ } };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // the tab is in the background (data-sdkh-test-hidden on <html>: the tests' stand-in for it)
+  const tabHidden = () => document.hidden || document.documentElement.dataset.sdkhTestHidden === '1';
 
   // ================================================================ grid agent (any frame)
   let panelWin = window.top;   // where the panel runs: the top page, or this frame when the top page is a frameset
@@ -147,13 +149,37 @@
         send(e.source, { type: 'done', id: m.id, ok, info });
       }
       else if (m.type === 'put') {
-        let ok = true;
+        // Every digit is checked: in its cell, and nothing else changed. Nothing is typed while the tab
+        // is in the background, where a site may not take the click that selects the cell (the key
+        // would then go into the cell still selected). A digit that lands wrong is put back.
+        let placed = 0, reason = '', at = -1;
+        const look = () => { try { return adapter.read(); } catch (err) { return null; } };
         for (const [i, d] of m.moves) {
-          try { await adapter.put(i, d); } catch (err) { ok = false; break; }
+          if (tabHidden()) { reason = 'hidden'; break; }
+          const before = look();
+          try { await adapter.put(i, d); } catch (err) { reason = 'refused'; break; }
+          let now = look();
+          for (let t = 0; t < 1500 && !(now && now.grid[i] === d); t += 50) { await sleep(50); now = look(); }
+          if (before && now && now.grid.length === before.grid.length) {
+            const off = now.grid.findIndex((v, j) => j !== i && v !== before.grid[j]);
+            if (off < 0 && now.grid[i] !== d) { reason = 'refused'; break; }
+            if (off >= 0) {
+              at = off; reason = 'wrong';
+              try {
+                await adapter.put(off, before.grid[off]);
+                if (now.grid[i] !== before.grid[i]) await adapter.put(i, before.grid[i]);
+                await sleep(150);
+                const back = look();
+                if (back && back.grid.every((v, j) => v === before.grid[j])) reason = 'undone';
+              } catch (err) { /* left as it is: the panel says where */ }
+              break;
+            }
+          }
+          placed++;
           await sleep(m.delay || 30);
         }
         lastKey = ''; poll();
-        send(e.source, { type: 'done', id: m.id, ok });
+        send(e.source, { type: 'done', id: m.id, ok: !reason, res: { ok: !reason, placed, reason, at } });
       }
     });
     const mo = new MutationObserver((recs) => {
@@ -285,7 +311,7 @@
       for (const k of [...virt]) { const [i, d] = k.split(':').map(Number); if (m.grid[i] || m.grid.some((v, j) => v === d && E.PEERS[i].includes(j))) virt.delete(k); }
       st = stateFor(m);
       analyseSoon();
-    } else if (m.type === 'done' && waiting.has(m.id)) { waiting.get(m.id)(m.info && m.ok ? m.info : m.ok); waiting.delete(m.id); }
+    } else if (m.type === 'done' && waiting.has(m.id)) { waiting.get(m.id)(m.res || (m.info && m.ok ? m.info : m.ok)); waiting.delete(m.id); }
   });
   const writeNotes = (notes) => new Promise((resolve) => { const id = ++putId; waiting.set(id, resolve); send(src, { type: 'notes', id, notes }); });
   // candidates narrowed by the main techniques (pairs, triples, pointing, chains), never losing the real digit
@@ -300,7 +326,36 @@
     }
     return optVal;
   }
-  const put = (moves, delay) => new Promise((resolve) => { const id = ++putId; waiting.set(id, resolve); send(src, { type: 'put', id, moves, delay }); });
+  const put1 = (moves, delay) => new Promise((resolve) => { const id = ++putId; waiting.set(id, resolve); send(src, { type: 'put', id, moves, delay }); });
+  // Type moves, waiting while the tab is in the background (the grid frame refuses to type there) and
+  // going on when it is back, unless the grid changed meanwhile. → { ok, placed, reason, at }
+  async function put(moves, delay) {
+    let placed = 0;
+    const expect = st ? st.grid.slice() : null;
+    while (placed < moves.length) {
+      if (tabHidden()) {
+        status(`Paused: the tab is in the background — it goes on when you come back.`, 'warn', 0);
+        while (tabHidden()) await sleep(200);
+        await sleep(800); send(src, { type: 'hello' }); await sleep(400);   // a fresh look at the grid
+        if (!st || !expect || st.grid.some((v, j) => v !== expect[j])) return { ok: false, placed, reason: 'changed', at: -1 };
+        status('Going on…', 'ok');
+      }
+      const res = await put1(moves.slice(placed), delay);
+      if (typeof res !== 'object' || res === null) return { ok: !!res, placed: res ? moves.length : placed, reason: res ? '' : 'refused', at: -1 };
+      for (const [i, d] of moves.slice(placed, placed + res.placed)) if (expect) expect[i] = d;
+      placed += res.placed;
+      if (res.reason !== 'hidden') return { ...res, placed };
+    }
+    return { ok: true, placed, reason: '', at: -1 };
+  }
+  // what went wrong with put(), for the status line
+  const putTrouble = (res, done) => {
+    const n = `${done} digit${done === 1 ? '' : 's'}`, where = res.at >= 0 ? ` (${E.cellName(res.at)})` : '';
+    if (res.reason === 'changed') return [`Stopped after ${n}: the grid changed (your move, or a new game).`, 'warn'];
+    if (res.reason === 'undone') return [`Stopped after ${n}: a digit went into the wrong cell${where} and was put back. Click again to go on.`, 'warn'];
+    if (res.reason === 'wrong') return [`Stopped after ${n}: a digit went into the wrong cell${where} — please fix it.`, 'err'];
+    return [`Stopped after ${n}: the site did not take the digit.`, 'err'];
+  };
   send(window, { type: 'hello' });
   for (const f of document.querySelectorAll('iframe')) send(f.contentWindow, { type: 'hello' });
 
@@ -408,7 +463,8 @@
         for (let t = 0; t < pause.ms && !finishing.stop; t += 100) await sleep(Math.min(100, pause.ms - t));
         if (finishing.stop) { end = 'stop'; break; }
         if (!st || st.grid.length !== expect.length || st.grid.some((v, j) => v !== expect[j])) { end = 'changed'; break; }
-        if (!(await put([[step.i, step.d]], 10))) { end = 'refused'; break; }
+        const res = await put([[step.i, step.d]], 10);
+        if (!res.ok) { end = res; break; }
         expect[step.i] = step.d; placed++;
         await sleep(150);   // the site's new state comes back before the next comparison
       }
@@ -419,7 +475,7 @@
     const n = `${placed} digit${placed === 1 ? '' : 's'}`;
     if (end === 'stop') status(`Stopped after ${n}.`, 'warn');
     else if (end === 'changed') status(`Stopped after ${n}: the grid changed (your move, or a new game).`, 'warn');
-    else if (end === 'refused') status(`Stopped after ${n}: the site did not take the digit.`, 'err');
+    else if (end) status(...putTrouble(end, placed));
     else status(`Finished at human pace: ${n}, simplest first.`, 'ok');
   }
 
@@ -448,14 +504,16 @@
       case 'apply': {
         const cur = assist.cur;
         if (!cur) break;
-        if (cur.cat === 'single') await put([[cur.item.i, cur.item.d]]);
+        if (cur.cat === 'single') { const res = await put([[cur.item.i, cur.item.d]]); if (!res.ok) status(...putTrouble(res, res.placed)); }
         else { for (const [j, ds] of cur.item.elims) ds.forEach((d) => virt.add(j + ':' + d)); send(src, { type: 'hello' }); }
         break;
       }
       case 'singles': {
         if (!a || !a.singles.length) return status('No single right now.', 'warn');
         const moves = a.singles.map((sg) => [sg.i, sg.d]);
-        await put(moves); status(`Filled ${moves.length} cell${moves.length > 1 ? 's' : ''}.`, 'ok'); break;
+        const res = await put(moves);
+        if (!res.ok) { status(...putTrouble(res, res.placed)); break; }
+        status(`Filled ${moves.length} cell${moves.length > 1 ? 's' : ''}.`, 'ok'); break;
       }
       case 'turbo': case 'human': {
         if (finishing.mode === name) { finishing.stop = true; return; }   // the running human-style button is ■ Stop
@@ -471,7 +529,8 @@
         view = null; render();
         if (name === 'turbo') {
           status(`Finishing: ${path.steps.length} digits, simplest first…`, 'ok');
-          await put(path.steps.map((s) => [s.i, s.d]), 40);
+          const res = await put(path.steps.map((s) => [s.i, s.d]), 40);
+          if (!res.ok) { status(...putTrouble(res, res.placed)); break; }
           status('Finished.', 'ok'); break;
         }
         await finishHuman(path.steps, btn);

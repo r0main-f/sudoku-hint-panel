@@ -111,8 +111,31 @@ with sync_playwright() as p:
             pace(0.3); ui.click('.sdkh2-panel [data-act=human]'); ui.click('.sdkh2-panel [data-act=human]'); pg.wait_for_timeout(1500)
             frame.evaluate(SOLVE_ONE); pg.wait_for_timeout(2500)
             check('the grid changed' in t('.sdkh2-status'), 'human-style stops when the player types meanwhile: ' + t('.sdkh2-status')[:60])
-        human = any(k in url for k in ('nytimes', 'livesudoku')) or small
-        if human:   # the rest at human pace (50× faster for the test)
+        if 'classic.game' in url and not small:
+            # a digit that lands in the wrong cell (one click lost) is caught and put back
+            pace(0.05); ui.click('.sdkh2-panel [data-act=human]'); ui.click('.sdkh2-panel [data-act=human]'); pg.wait_for_timeout(900)
+            frame.evaluate('window.dropClicks = 1')
+            for _ in range(40):
+                pg.wait_for_timeout(250)
+                if t('.sdkh2-status').startswith('Stopped'): break
+            check('wrong cell' in t('.sdkh2-status') and 'put back' in t('.sdkh2-status') and frame.evaluate('wrongDigits()') == 0,
+                  'a digit in the wrong cell is caught and put back: ' + t('.sdkh2-status')[:70])
+            # the tab goes to the background: nothing typed meanwhile (the site would miss the clicks), then it goes on
+            hide = lambda on: [x.evaluate(f"document.documentElement.dataset.sdkhTestHidden = '{'1' if on else '0'}'") for x in {ui, frame}]
+            pace(0.1); ui.click('.sdkh2-panel [data-act=human]'); ui.click('.sdkh2-panel [data-act=human]'); pg.wait_for_timeout(1200)
+            hide(True); pg.wait_for_timeout(600)
+            n1 = frame.evaluate('val.filter(v => !v).length'); pg.wait_for_timeout(2500); n2 = frame.evaluate('val.filter(v => !v).length')
+            check(n1 == n2 and 'background' in t('.sdkh2-status'), f"nothing typed while the tab is hidden ({n1 - n2}): {t('.sdkh2-status')[:50]}")
+            hide(False)
+            for _ in range(80):
+                pg.wait_for_timeout(500)
+                if not t('.sdkh2-status').startswith(('Human-style', 'Paused', 'Going on')): break
+            check(t('.sdkh2-grade') == '0/10' and frame.evaluate('wrongDigits()') == 0 and 'Finished at human pace' in t('.sdkh2-status'),
+                  f"went on when back and solved it, no wrong digit ({t('.sdkh2-status')[:45]})")
+        human = any(k in url for k in ('nytimes', 'livesudoku')) or small or 'classic.game' in url
+        if human and t('.sdkh2-grade') in ('0/10', 'solved'):
+            pass
+        elif human:   # the rest at human pace (50× faster for the test)
             pace(0.02); ui.click('.sdkh2-panel [data-act=human]'); ui.click('.sdkh2-panel [data-act=human]')
             for _ in range(60):
                 pg.wait_for_timeout(500)

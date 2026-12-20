@@ -4,6 +4,10 @@ Each `## x.y.z` section below becomes the notes of the GitHub release `vx.y.z`
 (see `.github/workflows/release.yml`). Add a section here before bumping the
 version in `extension/manifest.json`.
 
+## 5.0.1
+
+- **Finish grid never types into the wrong cell when you switch tabs.** In a background tab Chrome stops the game's drawing, so the click that selects a cell could be lost and the digit went into the cell still selected. Finish (turbo and human-style) now pauses while the tab is in the background — "Paused: the tab is in the background" — and goes on when you come back, unless the grid changed meanwhile. Every digit is also checked once typed: if one ever lands in another cell, it is taken back (with sudoku.com's Undo, or by putting the cell back on the other sites) and Finish stops, naming the cell. Fill singles and Apply get the same checks on the other sites.
+
 ## 5.0.0
 
 Sudoku Hint Panel goes beyond sudoku.com: the same help on the most visited sudoku sites, and on any grid from 4×4 to 16×16.

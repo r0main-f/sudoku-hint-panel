@@ -3,7 +3,11 @@
 made playable: a click selects a cell, a digit key types it into the saved game, as on sudoku.com.
   python3 tests/browser/test_sudoku_com.py
 Checks: Finish · turbo solves it; Finish · human-style solves it (50× faster for the test), ■ Stop stops
-it, and it stops by itself when the player types a digit meanwhile."""
+it, and it stops by itself when the player types a digit meanwhile.
+Background tab: in Chrome a background tab's game stops drawing and can miss the click that selects the
+cell, so the next key goes into the cell still selected. The stand-in does the same while
+data-sdkh-test-hidden="1" is on <html>: the panel must wait, type nothing wrong, and go on when back.
+A misdirected key (one click dropped on purpose) must be caught and undone with the game's Undo."""
 import json, os, sys
 from playwright.sync_api import sync_playwright
 
@@ -13,10 +17,19 @@ JS = '\n'.join(open(os.path.join(EXT, f)).read() for f in ['engine.js', 'explain
 CSS = open(os.path.join(EXT, 'content.css')).read()
 P = '000041090004000006080000070000500000007300800002060305649802000721906000358000000'
 GAME = json.dumps({"values": [{"val": int(c), "editable": c == '0', "conflict": False, "mistake": False} for c in P], "notes": [None] * 81, "mode": "classic", "id": 1})
-PLAY = """(() => { const cv = document.querySelector('#game canvas'); let sel = -1;
-  cv.addEventListener('click', (e) => { const r = cv.getBoundingClientRect(); sel = Math.floor((e.clientY - r.top) / r.height * 9) * 9 + Math.floor((e.clientX - r.left) / r.width * 9); });
+PLAY = """(() => { const cv = document.querySelector('#game canvas'); let sel = -1; const history = []; window.dropClicks = 0;
+  const hidden = () => document.documentElement.dataset.sdkhTestHidden === '1';
+  cv.addEventListener('click', (e) => { if (hidden() || window.dropClicks > 0) { window.dropClicks = Math.max(0, window.dropClicks - 1); return; }   // like a background tab: the click is lost
+    const r = cv.getBoundingClientRect(); sel = Math.floor((e.clientY - r.top) / r.height * 9) * 9 + Math.floor((e.clientX - r.left) / r.width * 9); });
   document.addEventListener('keydown', (e) => { const d = e.keyCode - 48; if (sel < 0 || d < 1 || d > 9) return;
-    const g = JSON.parse(localStorage.main_game); if (!g.values[sel].editable) return; g.values[sel].val = d; localStorage.main_game = JSON.stringify(g); draw(); });
+    const g = JSON.parse(localStorage.main_game); if (!g.values[sel].editable) return; history.push([sel, g.values[sel].val]); g.values[sel].val = d; localStorage.main_game = JSON.stringify(g); draw(); });
+  document.querySelector('.game-controls-undo').addEventListener('mouseup', () => { const h = history.pop(); if (!h) return;
+    const g = JSON.parse(localStorage.main_game); g.values[h[0]].val = h[1]; localStorage.main_game = JSON.stringify(g); draw(); });
+  window.solution = () => { const v = JSON.parse(localStorage.main_game).values.map((x, i) => (x.editable ? 0 : x.val));
+    const ok = (i, d) => { const r = Math.floor(i / 9), c = i % 9; for (let k = 0; k < 9; k++) if (v[r * 9 + k] === d || v[k * 9 + c] === d || v[(Math.floor(r / 3) * 3 + Math.floor(k / 3)) * 9 + Math.floor(c / 3) * 3 + k % 3] === d) return false; return true; };
+    const go = () => { const i = v.indexOf(0); if (i < 0) return true; for (let d = 1; d <= 9; d++) if (ok(i, d)) { v[i] = d; if (go()) return true; v[i] = 0; } return false; };
+    go(); return v; };
+  window.wrongDigits = () => { const s = solution(); return JSON.parse(localStorage.main_game).values.filter((x, i) => x.val && x.val !== s[i]).length; };
   window.typeOne = () => { const g = JSON.parse(localStorage.main_game), v = g.values.map((x) => x.val);   // the player's move: the right digit in the first empty cell
     const ok = (i, d) => { const r = Math.floor(i / 9), c = i % 9; for (let k = 0; k < 9; k++) if (v[r * 9 + k] === d || v[k * 9 + c] === d || v[(Math.floor(r / 3) * 3 + Math.floor(k / 3)) * 9 + Math.floor(c / 3) * 3 + k % 3] === d) return false; return true; };
     const go = () => { const i = v.indexOf(0); if (i < 0) return true; for (let d = 1; d <= 9; d++) if (ok(i, d)) { v[i] = d; if (go()) return true; v[i] = 0; } return false; };
@@ -60,5 +73,36 @@ with sync_playwright() as p:
         if not t(pg, '.sdkh-status').startswith('Human-style'): break
     check(empty(pg) == 0 and 'Finished at human pace' in t(pg, '.sdkh-status'), f"human-style solved it ({t(pg, '.sdkh-status')[:50]})")
     check(not errs, 'no page errors ' + (str(errs) if errs else '')); pg.close()
+
+    print('== sudoku.com · tab in the background during Finish')
+    for mode in ('human', 'turbo'):
+        pg, errs = page(); hide = lambda on: pg.evaluate(f"document.documentElement.dataset.sdkhTestHidden = '{'1' if on else '0'}'")
+        pg.evaluate("document.documentElement.dataset.sdkhPaceScale = '0.1'"); twice(pg, mode)
+        pg.wait_for_timeout(1200 if mode == 'human' else 60); hide(True); pg.wait_for_timeout(600)
+        n1 = empty(pg); pg.wait_for_timeout(2500); n2 = empty(pg)
+        paused = t(pg, '.sdkh-status')
+        check(n1 == n2 and 'background' in paused, f"{mode}: nothing typed while the tab is hidden ({n1 - n2}), status: {paused[:45]}")
+        hide(False)
+        for _ in range(80):
+            pg.wait_for_timeout(500)
+            if empty(pg) == 0 or t(pg, '.sdkh-status').startswith('Stopped'): break
+        check(empty(pg) == 0 and pg.evaluate('wrongDigits()') == 0, f"{mode}: went on when back, solved with no wrong digit ({t(pg, '.sdkh-status')[:50]})")
+        check(not errs, 'no page errors ' + (str(errs) if errs else '')); pg.close()
+
+    print('== sudoku.com · a digit that lands in the wrong cell is caught and undone')
+    for mode in ('human', 'turbo'):
+        pg, errs = page(); pg.evaluate("document.documentElement.dataset.sdkhPaceScale = '0.05'"); twice(pg, mode)
+        pg.wait_for_timeout(900 if mode == 'human' else 150); pg.evaluate('dropClicks = 1')
+        for _ in range(40):
+            pg.wait_for_timeout(250)
+            if t(pg, '.sdkh-status').startswith('Stopped'): break
+        st = t(pg, '.sdkh-status')
+        check('wrong cell' in st and 'undone' in st and pg.evaluate('wrongDigits()') == 0, f"{mode}: stopped, the wrong digit undone ({st[:70]})")
+        twice(pg, mode)
+        for _ in range(80):
+            pg.wait_for_timeout(500)
+            if empty(pg) == 0 or t(pg, '.sdkh-status').startswith('Stopped'): break
+        check(empty(pg) == 0 and pg.evaluate('wrongDigits()') == 0, f'{mode}: Finish again solves it')
+        check(not errs, 'no page errors ' + (str(errs) if errs else '')); pg.close()
     b.close()
 print('\n✓ sudoku.com finish passed' if not bad else f'\n✗ {bad} failed'); sys.exit(1 if bad else 0)

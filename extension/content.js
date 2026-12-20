@@ -235,6 +235,8 @@
     return null;
   }
 
+  // the tab is in the background (data-sdkh-test-hidden on <html>: the tests' stand-in for it)
+  const tabHidden = () => document.hidden || document.documentElement.dataset.sdkhTestHidden === '1';
   // ---------------------------------------------------------------- actions
   let busy = false;
 
@@ -362,35 +364,50 @@
     if (human && btn) { btn.textContent = '■ Stop'; btn.classList.add('sdkh-running'); }
     if (human) status(`Human-style: ${todo.length} digits, ${sdkhRoughly(pacer.estimate(todo))} — click ■ Stop to stop.`, 'ok', 0);
     const expect = st.grid.slice();
-    let first = true, hardest = 0, placed = 0, why = '';
+    let hardest = 0, placed = 0, why = '', wrongAt = -1;
+    // Never type while the tab is in the background: Chrome stops the game's drawing there, so the
+    // click that selects the cell can be lost and the digit would go into the cell still selected.
+    const waitVisible = async () => {
+      if (!tabHidden()) return false;
+      status(`Paused after ${placed} digit${placed === 1 ? '' : 's'}: the tab is in the background — it goes on when you come back.`, 'warn', 0);
+      while (tabHidden() && !finishing.stop) await sleep(200);
+      await sleep(800);   // let the game draw again before the next click
+      return true;
+    };
+    const same = (g) => g.every((v, j) => v === expect[j]);
     try {
-      for (const step of todo) {
-        const { i, d, tech } = step;
+      for (let k = 0; k < todo.length;) {
+        const step = todo[k], { i, d, tech } = step;
+        let beat = STEP_DELAY;   // between selecting the cell and typing
         if (human) {
           // think, move to the cell, a short beat, then type
           const pause = pacer.next(step);
           why = pause.why;
           status(`Human-style ${placed + 1}/${todo.length} · ${TECH_NAMES[tech]} (${why})…`, 'ok', 0);
           for (let t = 0; t < pause.ms * 0.8 && !finishing.stop; t += 100) await sleep(Math.min(100, pause.ms * 0.8 - t));
-          if (finishing.stop) break;
-          const now = readState();
-          if (now.error || now.grid.some((v, j) => v !== expect[j])) { why = 'changed'; break; }
-          selectCell(i);
-          await sleep(pause.ms * 0.2);
-          if (finishing.stop) break;
-        } else {
-          status(`Finishing: ${TECH_NAMES[tech]}…`, 'ok');
-          selectCell(i);
-          await sleep(STEP_DELAY);
-        }
-        const before = first ? readState().raw : null;
+          beat = Math.max(STEP_DELAY, pause.ms * 0.2);
+        } else status(`Finishing: ${TECH_NAMES[tech]}…`, 'ok');
+        if (finishing.stop) break;
+        await waitVisible();
+        if (finishing.stop) break;
+        const before = readState();
+        if (before.error || !same(before.grid)) { why = 'changed'; break; }
+        selectCell(i);
+        await sleep(beat);
+        if (finishing.stop) break;
+        if (tabHidden()) continue;   // switched away between the click and the key: select it again once back
         pressDigit(d);
-        if (first) {
-          first = false;
-          const now = await waitForChange(before);
-          if (!now || now.grid[i] !== d) return status('The game did not accept the input — stopped.', 'err');
+        // every digit is checked: in its cell, and nothing else changed
+        const now = await waitForChange(before.raw, 1500);
+        if (!now) { why = 'refused'; break; }
+        if (now.grid[i] !== d || now.grid.some((v, j) => j !== i && v !== expect[j])) {
+          wrongAt = now.grid.findIndex((v, j) => v !== expect[j] && !(j === i && v === d));
+          pressControl(undoBtn());   // take it back
+          const back = await waitForChange(now.raw, 1500);
+          why = back && same(back.grid) ? 'undone' : 'wrong';
+          break;
         }
-        expect[i] = d; placed++;
+        expect[i] = d; placed++; k++;
         hardest = Math.max(hardest, tech);
         await sleep(STEP_DELAY);
         if (human) render(true);
@@ -400,8 +417,12 @@
       finishing.mode = null;
       if (btn) { btn.textContent = FINISH_LABEL[mode]; btn.classList.remove('sdkh-running'); }
     }
-    if (finishing.stop) return status(`Stopped after ${placed} digit${placed === 1 ? '' : 's'}.`, 'warn');
-    if (why === 'changed') return status(`Stopped after ${placed} digit${placed === 1 ? '' : 's'}: the grid changed (your move, or the game ended).`, 'warn');
+    const n = `${placed} digit${placed === 1 ? '' : 's'}`, where = wrongAt >= 0 ? ` (${cellName(wrongAt)})` : '';
+    if (finishing.stop) return status(`Stopped after ${n}.`, 'warn');
+    if (why === 'changed') return status(`Stopped after ${n}: the grid changed (your move, or the game ended).`, 'warn');
+    if (why === 'refused') return status(`Stopped after ${n}: the game did not take the digit.`, 'err');
+    if (why === 'undone') return status(`Stopped after ${n}: a digit went into the wrong cell${where} and was undone. Click Finish again to go on.`, 'warn');
+    if (why === 'wrong') return status(`Stopped after ${n}: a digit went into the wrong cell${where} — undo it with the game's Undo button.`, 'err');
     status(`Finished${human ? ' at human pace' : ''}: ${todo.length} digit${todo.length === 1 ? '' : 's'}, simplest first — hardest step: ${TECH_NAMES[hardest]}.`
       + (path.unreached ? ` ${path.unreached} of them needed more than the panel's techniques and came from the solution.` : ''), 'ok');
   }

@@ -109,7 +109,7 @@ const board=document.getElementById('board');
 function load(p){const old=val||[];P=p;n=Math.round(Math.sqrt(P.length));S=450/n;val=[...P].map(Number);given=val.map(Boolean);notes=val.map(()=>new Set());ghost=val.map((v,i)=>v?0:(old[i]||1+i%n));sel=-1;
  board.innerHTML='';cells=[];
  for(let i=0;i<n*n;i++){const b=document.createElement('button');b.type='button';b.setAttribute('role','button');b.tabIndex=0;b.setAttribute('aria-label','cell-r'+Math.floor(i/n)+'c'+(i%n));
-  b.style.cssText=`position:absolute;left:${(i%n)*S}px;top:${Math.floor(i/n)*S}px;width:${S}px;height:${S}px`;b.addEventListener('click',()=>{if(playing){sel=i;draw();}});board.appendChild(b);cells.push(b);}
+  b.style.cssText=`position:absolute;left:${(i%n)*S}px;top:${Math.floor(i/n)*S}px;width:${S}px;height:${S}px`;b.addEventListener('click',()=>{if(!playing)return;if(document.documentElement.dataset.sdkhTestHidden==='1'||window.dropClicks>0){window.dropClicks=Math.max(0,(window.dropClicks||0)-1);return;}sel=i;draw();});board.appendChild(b);cells.push(b);}
  draw();}
 function draw(){cells.forEach((b,i)=>{const v=playing?val[i]:0, on=i===sel?'<div style="position:absolute;inset:4px;border-radius:50%;background-color:rgb(110, 71, 21)"></div>':'';
  const faded=ghost[i]&&!v?`<div style="opacity:0;transform:scale(.6)"><div style="font-family:Inter-SemiBold;font-size:${S*.52}px">${ghost[i]}</div></div>`:'';
@@ -126,6 +126,11 @@ document.getElementById('next').addEventListener('click',()=>{document.getElemen
 document.addEventListener('keydown',e=>{if(!playing||sel<0||given[sel])return;const k=e.keyCode;
  if(k>=49&&k<49+n){const d=k-48;if(pen){if(!val[sel])notes[sel].has(d)?notes[sel].delete(d):notes[sel].add(d);}else{val[sel]=d;notes[sel].clear();}draw();}
  else if(k===8||k===46){val[sel]=0;notes[sel].clear();draw();}});
+// for the tests: the solution, and how many digits on the board differ from it
+window.wrongDigits=()=>{const br=n===6?2:3,bc=n===6?3:3,v=[...P].map(Number);
+ const ok=(i,d)=>{const r=Math.floor(i/n),c=i%n,r0=r-r%br,c0=c-c%bc;for(let k=0;k<n;k++){if(v[r*n+k]===d||v[k*n+c]===d)return false;if(v[(r0+Math.floor(k/bc))*n+c0+k%bc]===d)return false;}return true;};
+ const go=()=>{const i=v.indexOf(0);if(i<0)return true;for(let d=1;d<=n;d++)if(ok(i,d)){v[i]=d;if(go())return true;v[i]=0;}return false;};go();
+ return val.filter((x,i)=>x&&x!==v[i]).length;};
 load(location.pathname.includes('daily')?'%P6%':'%P%');
 </script></body></html>""".replace('%P6%',P6).replace('%P%',P)
 

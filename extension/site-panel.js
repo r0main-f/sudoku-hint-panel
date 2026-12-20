@@ -10,9 +10,7 @@
   window.__sdkh2 = true;
   const TAG = 'sdkh2';
   const send = (target, msg) => { try { target.postMessage({ [TAG]: msg }, '*'); } catch (e) { /* frame gone */ } };
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  // the tab is in the background (data-sdkh-test-hidden on <html>: the tests' stand-in for it)
-  const tabHidden = () => document.hidden || document.documentElement.dataset.sdkhTestHidden === '1';
+  const sleep = (ms) => (typeof sdkhSleep === 'function' ? sdkhSleep(ms) : new Promise((r) => setTimeout(r, ms)));   // pace.js: on time in a background tab
 
   // ================================================================ grid agent (any frame)
   let panelWin = window.top;   // where the panel runs: the top page, or this frame when the top page is a frameset
@@ -149,13 +147,12 @@
         send(e.source, { type: 'done', id: m.id, ok, info });
       }
       else if (m.type === 'put') {
-        // Every digit is checked: in its cell, and nothing else changed. Nothing is typed while the tab
-        // is in the background, where a site may not take the click that selects the cell (the key
-        // would then go into the cell still selected). A digit that lands wrong is put back.
+        // Every digit is checked: in its cell, and nothing else changed; a digit that lands wrong is put
+        // back. These sites take clicks and keys in a background tab too (checked live on NYT), so
+        // typing goes on there; the waits use pace.js's sleep, which stays on time in the background.
         let placed = 0, reason = '', at = -1;
         const look = () => { try { return adapter.read(); } catch (err) { return null; } };
         for (const [i, d] of m.moves) {
-          if (tabHidden()) { reason = 'hidden'; break; }
           const before = look();
           try { await adapter.put(i, d); } catch (err) { reason = 'refused'; break; }
           let now = look();
@@ -163,6 +160,7 @@
           if (before && now && now.grid.length === before.grid.length) {
             const off = now.grid.findIndex((v, j) => j !== i && v !== before.grid[j]);
             if (off < 0 && now.grid[i] !== d) { reason = 'refused'; break; }
+            if (off >= 0 && now.grid[i] === d) { placed++; reason = 'changed'; break; }   // ours landed: the other change is the player's
             if (off >= 0) {
               at = off; reason = 'wrong';
               try {
@@ -327,26 +325,11 @@
     return optVal;
   }
   const put1 = (moves, delay) => new Promise((resolve) => { const id = ++putId; waiting.set(id, resolve); send(src, { type: 'put', id, moves, delay }); });
-  // Type moves, waiting while the tab is in the background (the grid frame refuses to type there) and
-  // going on when it is back, unless the grid changed meanwhile. → { ok, placed, reason, at }
+  // Type moves; each is checked where it is typed (see the agent). → { ok, placed, reason, at }
   async function put(moves, delay) {
-    let placed = 0;
-    const expect = st ? st.grid.slice() : null;
-    while (placed < moves.length) {
-      if (tabHidden()) {
-        status(`Paused: the tab is in the background — it goes on when you come back.`, 'warn', 0);
-        while (tabHidden()) await sleep(200);
-        await sleep(800); send(src, { type: 'hello' }); await sleep(400);   // a fresh look at the grid
-        if (!st || !expect || st.grid.some((v, j) => v !== expect[j])) return { ok: false, placed, reason: 'changed', at: -1 };
-        status('Going on…', 'ok');
-      }
-      const res = await put1(moves.slice(placed), delay);
-      if (typeof res !== 'object' || res === null) return { ok: !!res, placed: res ? moves.length : placed, reason: res ? '' : 'refused', at: -1 };
-      for (const [i, d] of moves.slice(placed, placed + res.placed)) if (expect) expect[i] = d;
-      placed += res.placed;
-      if (res.reason !== 'hidden') return { ...res, placed };
-    }
-    return { ok: true, placed, reason: '', at: -1 };
+    const res = await put1(moves, delay);
+    if (typeof res !== 'object' || res === null) return { ok: !!res, placed: res ? moves.length : 0, reason: res ? '' : 'refused', at: -1 };
+    return res;
   }
   // what went wrong with put(), for the status line
   const putTrouble = (res, done) => {
@@ -460,7 +443,7 @@
       for (const step of steps) {
         const pause = pacer.next(step);
         status(`Human-style ${placed + 1}/${steps.length} · ${E.TECH_NAMES[step.tech]} (${pause.why})…`, 'ok', 0);
-        for (let t = 0; t < pause.ms && !finishing.stop; t += 100) await sleep(Math.min(100, pause.ms - t));
+        await sdkhWaitFor(pause.ms, () => finishing.stop);
         if (finishing.stop) { end = 'stop'; break; }
         if (!st || st.grid.length !== expect.length || st.grid.some((v, j) => v !== expect[j])) { end = 'changed'; break; }
         const res = await put([[step.i, step.d]], 10);

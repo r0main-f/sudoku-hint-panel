@@ -370,13 +370,13 @@
             if (human) {
               const pause = pacer.next(s);
               status(`Human-style ${placed + 1}/${steps.length} · ${E.TECH_NAMES[s.tech]} (${pause.why})…`, 'ok', 0);
-              for (let t = 0; t < pause.ms && !finishing.stop; t += 100) await new Promise((ok) => setTimeout(ok, Math.min(100, pause.ms - t)));
+              await sdkhWaitFor(pause.ms, () => finishing.stop);
               if (finishing.stop) { end = 'stop'; break; }
               if (grid.some((v, j) => v !== expect[j])) { end = 'changed'; break; }
             } else status(`Finishing: ${E.TECH_NAMES[s.tech]}…`, 'ok');
             place(s.i, s.d, false); sel = s.i; expect[s.i] = s.d; placed++;
             paint(newDeco());
-            if (!human) await new Promise((ok) => setTimeout(ok, N > 9 ? 25 : 60));
+            if (!human) await sdkhSleep(N > 9 ? 25 : 60);
           }
         } finally {
           finishing.mode = null;

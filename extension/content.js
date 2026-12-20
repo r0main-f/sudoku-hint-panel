@@ -365,11 +365,12 @@
     if (human) status(`Human-style: ${todo.length} digits, ${sdkhRoughly(pacer.estimate(todo))} — click ■ Stop to stop.`, 'ok', 0);
     const expect = st.grid.slice();
     let hardest = 0, placed = 0, why = '', wrongAt = -1;
-    // Never type while the tab is in the background: Chrome stops the game's drawing there, so the
-    // click that selects the cell can be lost and the digit would go into the cell still selected.
+    // Never type while the tab is in the background: sudoku.com takes moves in its drawing loop, which
+    // Chrome stops there. Checked live: a click on the cell was lost and the digit went into the cell
+    // still selected; later a digit key wasn't taken at all.
     const waitVisible = async () => {
       if (!tabHidden()) return false;
-      status(`Paused after ${placed} digit${placed === 1 ? '' : 's'}: the tab is in the background — it goes on when you come back.`, 'warn', 0);
+      status(`Paused after ${placed} digit${placed === 1 ? '' : 's'}: sudoku.com doesn't take moves while its tab is in the background — it goes on when you come back. (In its own window, left in view, it keeps going.)`, 'warn', 0);
       while (tabHidden() && !finishing.stop) await sleep(200);
       await sleep(800);   // let the game draw again before the next click
       return true;
@@ -384,7 +385,7 @@
           const pause = pacer.next(step);
           why = pause.why;
           status(`Human-style ${placed + 1}/${todo.length} · ${TECH_NAMES[tech]} (${why})…`, 'ok', 0);
-          for (let t = 0; t < pause.ms * 0.8 && !finishing.stop; t += 100) await sleep(Math.min(100, pause.ms * 0.8 - t));
+          await sdkhWaitFor(pause.ms * 0.8, () => finishing.stop);
           beat = Math.max(STEP_DELAY, pause.ms * 0.2);
         } else status(`Finishing: ${TECH_NAMES[tech]}…`, 'ok');
         if (finishing.stop) break;
@@ -400,7 +401,8 @@
         // every digit is checked: in its cell, and nothing else changed
         const now = await waitForChange(before.raw, 1500);
         if (!now) { why = 'refused'; break; }
-        if (now.grid[i] !== d || now.grid.some((v, j) => j !== i && v !== expect[j])) {
+        if (now.grid[i] === d && now.grid.some((v, j) => j !== i && v !== expect[j])) { expect[i] = d; placed++; why = 'changed'; break; }   // ours landed: the other change is the player's
+        if (now.grid[i] !== d) {
           wrongAt = now.grid.findIndex((v, j) => v !== expect[j] && !(j === i && v === d));
           pressControl(undoBtn());   // take it back
           const back = await waitForChange(now.raw, 1500);

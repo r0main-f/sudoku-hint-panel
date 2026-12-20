@@ -109,7 +109,7 @@ const board=document.getElementById('board');
 function load(p){const old=val||[];P=p;n=Math.round(Math.sqrt(P.length));S=450/n;val=[...P].map(Number);given=val.map(Boolean);notes=val.map(()=>new Set());ghost=val.map((v,i)=>v?0:(old[i]||1+i%n));sel=-1;
  board.innerHTML='';cells=[];
  for(let i=0;i<n*n;i++){const b=document.createElement('button');b.type='button';b.setAttribute('role','button');b.tabIndex=0;b.setAttribute('aria-label','cell-r'+Math.floor(i/n)+'c'+(i%n));
-  b.style.cssText=`position:absolute;left:${(i%n)*S}px;top:${Math.floor(i/n)*S}px;width:${S}px;height:${S}px`;b.addEventListener('click',()=>{if(!playing)return;if(document.documentElement.dataset.sdkhTestHidden==='1'||window.dropClicks>0){window.dropClicks=Math.max(0,(window.dropClicks||0)-1);return;}sel=i;draw();});board.appendChild(b);cells.push(b);}
+  b.style.cssText=`position:absolute;left:${(i%n)*S}px;top:${Math.floor(i/n)*S}px;width:${S}px;height:${S}px`;b.addEventListener('click',()=>{if(!playing)return;if(window.dropClicks>0){window.dropClicks=Math.max(0,(window.dropClicks||0)-1);return;}sel=i;draw();});board.appendChild(b);cells.push(b);}
  draw();}
 function draw(){cells.forEach((b,i)=>{const v=playing?val[i]:0, on=i===sel?'<div style="position:absolute;inset:4px;border-radius:50%;background-color:rgb(110, 71, 21)"></div>':'';
  const faded=ghost[i]&&!v?`<div style="opacity:0;transform:scale(.6)"><div style="font-family:Inter-SemiBold;font-size:${S*.52}px">${ghost[i]}</div></div>`:'';

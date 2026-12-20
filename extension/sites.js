@@ -9,7 +9,7 @@
 // number pad), so every move stays in the site's own history and checks.
 (function (root) {
   'use strict';
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const sleep = (ms) => (root.sdkhSleep ? root.sdkhSleep(ms) : new Promise((r) => setTimeout(r, ms)));   // pace.js: on time in a background tab
   const host = () => location.hostname.replace(/^www\./, '');
   const digitOf = (t) => { const m = /^\s*([1-9])\s*$/.exec(t || ''); return m ? +m[1] : 0; };
   const pointer = (el) => {

@@ -6,7 +6,8 @@ version in `extension/manifest.json`.
 
 ## 5.0.1
 
-- **Finish grid never types into the wrong cell when you switch tabs.** In a background tab Chrome stops the game's drawing, so the click that selects a cell could be lost and the digit went into the cell still selected. Finish (turbo and human-style) now pauses while the tab is in the background — "Paused: the tab is in the background" — and goes on when you come back, unless the grid changed meanwhile. Every digit is also checked once typed: if one ever lands in another cell, it is taken back (with sudoku.com's Undo, or by putting the cell back on the other sites) and Finish stops, naming the cell. Fill singles and Apply get the same checks on the other sites.
+- **Finish grid in a background tab.** On NYT, Web Sudoku, LiveSudoku, sudoku-online.org, sudokuonline.io and classic.game, Finish (turbo and human-style), Fill singles and Apply now keep going while you use another tab: these sites take moves in a background tab (checked live on NYT), and the waits are timed by the extension's background worker, so Chrome's slowing of background tabs doesn't stretch the human pace. sudoku.com can't: it takes moves in its drawing loop, which Chrome stops in a background tab — a click on a cell is lost and the digit goes into the cell still selected (seen live). There Finish now pauses — "sudoku.com doesn't take moves while its tab is in the background" — and goes on when you come back, unless the grid changed meanwhile. Kept in view in its own window, it keeps going.
+- **Every digit is checked once typed**, on every site: if one ever lands in another cell, it is taken back (with sudoku.com's Undo, or by putting the cell back elsewhere) and Finish stops, naming the cell. A digit you type yourself during the run is never undone: Finish just stops ("the grid changed").
 
 ## 5.0.0
 

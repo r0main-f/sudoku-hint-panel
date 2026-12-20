@@ -70,10 +70,31 @@
     }
     return { next, estimate };
   }
+  // A wait that stays on time in a background tab: there Chrome slows the page's timers (to 1 s, and
+  // after 5 minutes to 1 minute), so the extension's background worker wakes it instead. Anywhere else,
+  // or if the worker can't be reached, a plain timer.
+  const plain = (ms) => new Promise((r) => setTimeout(r, ms));
+  function sleep(ms) {
+    let hidden = false;
+    try { hidden = document.hidden || document.documentElement.dataset.sdkhTestHidden === '1'; } catch (e) { /* no page */ }
+    const rt = typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.id ? chrome.runtime : null;
+    if (!hidden || !rt || ms < 1) return plain(ms);
+    return new Promise((r) => {
+      let done = false;
+      const fin = () => { if (!done) { done = true; r(); } };
+      try { rt.sendMessage({ sdkhSleep: ms }, () => { void chrome.runtime.lastError; fin(); }); } catch (e) { plain(ms).then(fin); return; }
+      plain(ms + 60000).then(fin);   // never wait forever if the worker is gone
+    });
+  }
+  // wait ms in all, a little at a time, or until stop() says so
+  async function waitFor(ms, stop = () => false) {
+    const end = Date.now() + ms;
+    while (!stop() && Date.now() < end) await sleep(Math.min(250, end - Date.now()));
+  }
   // the speed the tests ask for (an attribute on the page's <html>, seen by every script of the page)
   const testScale = () => { try { return +document.documentElement.dataset.sdkhPaceScale || 1; } catch (e) { return 1; } };
   // "about 2 min" / "about 40 s"
   const roughly = (ms) => (ms < 55000 ? `about ${Math.max(5, Math.round(ms / 5000) * 5)} s` : `about ${Math.round(ms / 60000)} min`);
   if (typeof module !== 'undefined' && module.exports) module.exports = { createPacer, roughly };
-  else { root.createPacer = (E, o = {}) => createPacer(E, { scale: testScale(), ...o }); root.sdkhRoughly = roughly; }
+  else { root.createPacer = (E, o = {}) => createPacer(E, { scale: testScale(), ...o }); root.sdkhRoughly = roughly; root.sdkhSleep = sleep; root.sdkhWaitFor = waitFor; }
 })(typeof globalThis !== 'undefined' ? globalThis : this);

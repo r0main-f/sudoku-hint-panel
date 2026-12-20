@@ -120,18 +120,21 @@ with sync_playwright() as p:
                 if t('.sdkh2-status').startswith('Stopped'): break
             check('wrong cell' in t('.sdkh2-status') and 'put back' in t('.sdkh2-status') and frame.evaluate('wrongDigits()') == 0,
                   'a digit in the wrong cell is caught and put back: ' + t('.sdkh2-status')[:70])
-            # the tab goes to the background: nothing typed meanwhile (the site would miss the clicks), then it goes on
+            # the tab goes to the background: these sites still take clicks there (checked live on NYT), so it goes on
             hide = lambda on: [x.evaluate(f"document.documentElement.dataset.sdkhTestHidden = '{'1' if on else '0'}'") for x in {ui, frame}]
             pace(0.1); ui.click('.sdkh2-panel [data-act=human]'); ui.click('.sdkh2-panel [data-act=human]'); pg.wait_for_timeout(1200)
             hide(True); pg.wait_for_timeout(600)
             n1 = frame.evaluate('val.filter(v => !v).length'); pg.wait_for_timeout(2500); n2 = frame.evaluate('val.filter(v => !v).length')
-            check(n1 == n2 and 'background' in t('.sdkh2-status'), f"nothing typed while the tab is hidden ({n1 - n2}): {t('.sdkh2-status')[:50]}")
+            check(n2 < n1 and 'Paused' not in t('.sdkh2-status'), f"keeps typing while the tab is in the background ({n1 - n2} digits in 2.5 s): {t('.sdkh2-status')[:50]}")
+            for _ in range(80):
+                pg.wait_for_timeout(500)
+                if not t('.sdkh2-status').startswith('Human-style'): break
             hide(False)
             for _ in range(80):
                 pg.wait_for_timeout(500)
                 if not t('.sdkh2-status').startswith(('Human-style', 'Paused', 'Going on')): break
             check(t('.sdkh2-grade') == '0/10' and frame.evaluate('wrongDigits()') == 0 and 'Finished at human pace' in t('.sdkh2-status'),
-                  f"went on when back and solved it, no wrong digit ({t('.sdkh2-status')[:45]})")
+                  f"solved it in the background, no wrong digit ({t('.sdkh2-status')[:45]})")
         human = any(k in url for k in ('nytimes', 'livesudoku')) or small or 'classic.game' in url
         if human and t('.sdkh2-grade') in ('0/10', 'solved'):
             pass

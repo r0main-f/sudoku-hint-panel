@@ -236,7 +236,7 @@
       <div class="sdkh2-row"><button class="b" data-act="assist" title="The easiest hint left: where to look, then what, then why">🧭 Assist</button><button class="b" data-act="one" title="Show one next move">☝ ONE single</button></div>
       <div class="sdkh2-card" hidden></div>
       <div class="sdkh2-sec"><b>3 · Fill in</b><small>answers typed for you</small></div>
-      <div class="sdkh2-row"><button class="b" data-act="singles" title="Type the digit in every cell where only one fits">⚡ Fill singles</button><button class="b" data-act="turbo" title="Finish grid, turbo: the rest of the solution, one digit at a time in the order you could find it — simplest first — as fast as the site takes it (click twice)">🏁 Finish · turbo</button></div>
+      <div class="sdkh2-row"><button class="b" data-act="singles" title="Type the digit in every cell where only one digit fits as the board stands (your notes included) — singles that need an earlier hint first are left for you">⚡ Fill singles</button><button class="b" data-act="turbo" title="Finish grid, turbo: the rest of the solution, one digit at a time in the order you could find it — simplest first — as fast as the site takes it (click twice)">🏁 Finish · turbo</button></div>
       <div class="sdkh2-row one"><button class="b" data-act="human" title="Finish grid, human-style: the same order at a person's pace — quick easy digits, slow hard ones, the odd hesitation (about half a minute to 2 minutes). Click again to stop (click twice to confirm)">🚶 Finish · human-style</button></div>
       <details class="sdkh2-adv"><summary class="sdkh2-sec"><b>4 · Advanced</b><small>all hints at once</small></summary><ul class="sdkh2-cats"></ul></details>
       <p class="sdkh2-status"></p>
@@ -492,8 +492,9 @@
         break;
       }
       case 'singles': {
-        if (!a || !a.singles.length) return status('No single right now.', 'warn');
-        const moves = a.singles.map((sg) => [sg.i, sg.d]);
+        const vis = a ? a.singles.filter((sg) => sg.step === 1) : [];   // visible on the board as it is, not after earlier hints
+        if (!vis.length) return status(a && a.singles.length ? `No single visible on the board right now — ${a.singles.length} more appear once earlier hints are applied (🧭 Assist).` : 'No single right now.', 'warn');
+        const moves = vis.map((sg) => [sg.i, sg.d]);
         const res = await put(moves);
         if (!res.ok) { status(...putTrouble(res, res.placed)); break; }
         status(`Filled ${moves.length} cell${moves.length > 1 ? 's' : ''}.`, 'ok'); break;

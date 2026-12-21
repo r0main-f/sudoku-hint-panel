@@ -23,7 +23,7 @@ LE PANNEAU, DU MOINS D'AIDE AU PLUS
 • ☝ ONE single montre un seul prochain coup et le garde affiché jusqu'à ce que vous remplissiez la case.
 
 3 · Remplir — réponses tapées pour vous
-• ⚡ Fill singles inscrit le chiffre dans chaque case où un seul est possible.
+• ⚡ Fill singles inscrit le chiffre dans chaque case où un seul est possible en l'état de la grille (les singles qui demandent d'abord un autre indice vous sont laissés).
 • 🏁 Finish grid inscrit le reste de la solution quand vous êtes vraiment bloqué, un chiffre à la fois dans l'ordre où vous pourriez le trouver, d'abord les cases où un seul chiffre est possible, puis des techniques les plus simples aux plus complexes (deux clics pour confirmer) — en turbo, ou 🚶 à rythme humain : étapes faciles rapides, difficiles plus lentes, quelques hésitations, pour regarder la grille se résoudre (■ Stop à tout moment).
 
 4 · Avancé — tous les indices d'un coup (replié jusqu'à ce que vous l'ouvriez)

@@ -344,9 +344,10 @@
       case 'apply': applyCurrent(); break;
       case 'singles': {
         if (!a) return status('Fix the grid first.', 'err');
-        if (!a.singles.length) return status('No single right now.', 'warn');
-        snapshot(); a.singles.forEach((sg) => place(sg.i, sg.d, false)); changed();
-        status(`Filled ${a.singles.length} cell${a.singles.length > 1 ? 's' : ''}.`, 'ok'); break;
+        const vis = a.singles.filter((sg) => sg.step === 1);   // visible on the board as it is, not after earlier hints
+        if (!vis.length) return status(a.singles.length ? `No single visible on the board right now — ${a.singles.length} more appear once earlier hints are applied (🧭 Assist).` : 'No single right now.', 'warn');
+        snapshot(); vis.forEach((sg) => place(sg.i, sg.d, false)); changed();
+        status(`Filled ${vis.length} cell${vis.length > 1 ? 's' : ''}.`, 'ok'); break;
       }
       case 'turbo': case 'human': {
         if (finishing.mode === name) { finishing.stop = true; return; }   // the running human-style button is ■ Stop

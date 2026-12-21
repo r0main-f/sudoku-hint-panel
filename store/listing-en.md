@@ -23,7 +23,7 @@ THE PANEL, FROM THE LEAST HELP TO THE MOST
 • ☝ ONE single shows a single next move and keeps it until you fill the cell.
 
 3 · Fill in — answers typed for you
-• ⚡ Fill singles types the digit into every cell where only one fits.
+• ⚡ Fill singles types the digit into every cell where only one fits as the board stands (singles that need an earlier hint first are left for you).
 • 🏁 Finish grid types the rest of the solution when you're stuck for good, one digit at a time in the order you could find it — cells where only one digit fits first, then the simplest techniques (click twice to confirm) — turbo, or 🚶 human-style: at a person's pace, with quick easy steps, slow hard ones and the odd hesitation, so you can watch the grid being solved (■ Stop at any time).
 
 4 · Advanced — all hints at once (folded until you open it)

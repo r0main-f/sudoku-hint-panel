@@ -54,6 +54,12 @@ with sync_playwright() as p:
     empty = lambda pg: pg.evaluate("JSON.parse(localStorage.main_game).values.filter(v => !v.val).length")
     twice = lambda pg, act: (pg.click(f'.sdkh-panel [data-act={act}]'), pg.click(f'.sdkh-panel [data-act={act}]'))
 
+    print('== sudoku.com · Fill singles: only the singles visible on the board')
+    pg, errs = page(); n0 = empty(pg); pg.click('.sdkh-panel [data-act=fill]'); pg.wait_for_timeout(2500)
+    check(n0 - empty(pg) == 2 and pg.evaluate('wrongDigits()') == 0 and t(pg, '.sdkh-status').startswith('Filled 2 cells'),
+          f"typed the 2 visible singles, not the 18 that need an earlier hint ({n0 - empty(pg)} typed: {t(pg, '.sdkh-status')[:50]})")
+    pg.close()
+
     print('== sudoku.com · Finish · turbo')
     pg, errs = page(); twice(pg, 'turbo'); pg.wait_for_timeout(4000)
     check(empty(pg) == 0 and t(pg, '.sdkh-status').startswith('Finished:'), f"turbo solved it ({t(pg, '.sdkh-status')[:50]})")

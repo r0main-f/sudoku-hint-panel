@@ -3,7 +3,7 @@
 Each site is served from a stand-in page (site_mocks.py) under its real address, so the
 manifest's matches, the frames (Web Sudoku) and the site adapters all run as on the real site.
   python3 tests/browser/test_sites.py [site…]      (needs Playwright + Chromium)"""
-import os, sys, tempfile
+import re, os, sys, tempfile
 from playwright.sync_api import sync_playwright
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from site_mocks import PAGES
@@ -15,6 +15,9 @@ SOLVE_ONE = """(() => { const g = val.slice(), ok = (i, d) => { const r = Math.f
   for (let k = 0; k < 9; k++) if (g[r * 9 + k] === d || g[k * 9 + c] === d || g[(Math.floor(r / 3) * 3 + Math.floor(k / 3)) * 9 + Math.floor(c / 3) * 3 + k % 3] === d) return false; return true; };
   const go = () => { const i = g.indexOf(0); if (i < 0) return true; for (let d = 1; d <= 9; d++) if (ok(i, d)) { g[i] = d; if (go()) return true; g[i] = 0; } return false; };
   go(); const k = val.indexOf(0); val[k] = g[k]; draw(); })()"""
+
+# classic.game stand-in: cells with a typed (not the puzzle's, not faded-out) digit
+TYPED = """[...document.querySelectorAll('[aria-label^=cell-r]')].filter(b=>[...b.querySelectorAll('[style*=SemiBold]')].some(d=>!d.closest('[style*="opacity:0"]'))).length"""
 
 def check(cond, what):
     print(('   ✓ ' if cond else '   ✗ ') + what)
@@ -52,12 +55,20 @@ with sync_playwright() as p:
         else:
             check(t('.sdkh2-grade') == '7/10', f"difficulty badge ({t('.sdkh2-grade')})")
             check('Single options20' in t('.sdkh2-cats'), 'hints counted')
+            # Fill singles, before any note is written: only the singles visible on the board as it is (step 1),
+            # not those that need an earlier hint (with notes in the game, a single shown by the notes counts as visible)
+            total = ui.evaluate("+((document.querySelector('.sdkh2-cats').textContent.match(/Single options(\\d+)/)||[])[1]||0)")
+            ui.click('.sdkh2-panel [data-act=singles]'); pg.wait_for_timeout(2500)
+            m = re.search(r'Filled (\d+) cell', t('.sdkh2-status'))
+            n = int(m.group(1)) if m else 0
+            check(1 <= n < total and t('.sdkh2-grade') not in ('', 'solved'), f"Fill singles typed only the visible singles: {n} of the {total} single options ({t('.sdkh2-status')[:40]})")
         if 'livesudoku' in url:   # a wrong digit typed by the player is named, and the hints come back once it's gone
             frame.evaluate("selectcell(0); document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'9',keyCode:57,which:57,bubbles:true}))"); pg.wait_for_timeout(900)
             check('A digit on the board is wrong' in t('.sdkh2-card') and 'r1c1' in t('.sdkh2-card'), 'wrong digit named: ' + t('.sdkh2-card')[30:120])
             frame.evaluate("selectcell(0); document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Delete',keyCode:46,which:46,bubbles:true}))"); pg.wait_for_timeout(900)
             check(t('.sdkh2-grade') == '7/10' and not t('.sdkh2-card'), 'hints back after fixing it')
         # notes: written into the game where the site has notes (NYT), drawn over the grid elsewhere
+        typed0 = frame.evaluate(TYPED) if 'classic.game' in url else 0   # digits already typed (Fill singles)
         ui.click('.sdkh2-panel [data-act=opt]'); pg.wait_for_timeout(3000 if 'nytimes' in url else 500)
         NOTES_JS = {'livesudoku': "document.querySelectorAll('#playtable .hintnumber').length",
                     'sudokuonline': "document.querySelectorAll('.cell .annotation.on').length",
@@ -66,10 +77,10 @@ with sync_playwright() as p:
         if site_notes:
             pg.wait_for_timeout(2500)
             n = frame.evaluate(site_notes)
-            check(n > (20 if small else 100) and 'Optimized notes written' in t('.sdkh2-status'), f'Optimized notes typed into the game ({n} notes)')
+            check(n > (20 if small else 80) and 'Optimized notes written' in t('.sdkh2-status'), f'Optimized notes typed into the game ({n} notes)')
             if 'classic.game' in url:
                 check(frame.evaluate("document.querySelector('[aria-label=Notes] svg').getAttribute('fill')") == '#989795', 'pencil back off after writing notes')
-                bad = frame.evaluate("[...document.querySelectorAll('[aria-label^=cell-r]')].filter(b=>[...b.querySelectorAll('[style*=SemiBold]')].some(d=>!d.closest('[style*=\"opacity:0\"]'))).length")
+                bad = frame.evaluate(TYPED) - typed0
                 check(bad == 0, f'no digit typed while writing notes ({bad})')
             if 'livesudoku' in url:   # Pencil Marks switched off in the game: notes are drawn, never typed as answers
                 ui.click('.sdkh2-panel [data-act=clearv]'); frame.evaluate("document.getElementById('allowmarks').click()"); pg.wait_for_timeout(1200)
@@ -85,7 +96,7 @@ with sync_playwright() as p:
                 check(pinned > 0 and 'drawn over the grid instead' in t('.sdkh2-status'), f'single candidates drawn over the grid ({pinned})')
         elif 'nytimes' in url:
             n = frame.evaluate("Object.values(JSON.parse(localStorage.getItem('xwd-sudoku-easy')).manualCandidates).reduce((t,c)=>t+Object.values(c).filter(Boolean).length,0)")
-            check(n > 100 and 'Optimized notes written' in t('.sdkh2-status'), f'Optimized notes typed into the game ({n} notes)')
+            check(n > 80 and 'Optimized notes written' in t('.sdkh2-status'), f'Optimized notes typed into the game ({n} notes)')
             check(frame.evaluate("document.querySelector('.su-keyboard__mode.normal').classList.contains('normalMode')"), 'game back in Normal mode after writing notes')
             pg.wait_for_timeout(800)
         else:

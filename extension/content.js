@@ -310,8 +310,9 @@
     const st = readState();
     if (st.error) return status(st.error, 'err');
     if (st.mistake.some(Boolean)) return status('There is a wrong digit on the board — fix it first.', 'err');
-    const { singles } = analyse(st);
-    if (!singles.length) return status('No single-candidate cells right now.', 'warn');
+    // only the singles visible on the board as it is (step 1): not those that appear once earlier hints are applied
+    const all = analyse(st).singles, singles = all.filter((sg) => sg.step === 1);
+    if (!singles.length) return status(all.length ? `No single visible on the board right now — ${all.length} more appear once earlier hints are applied (🧭 Assist).` : 'No single-candidate cells right now.', 'warn');
 
     const wasOn = pencilOn();
     if (!(await setPencil(false))) return status('Could not switch pencil mode off.', 'err');
@@ -334,7 +335,7 @@
 
     const after = readState();
     const placed = singles.filter(({ i, d }) => after.grid[i] === d).length;
-    const next = analyse(after).singles.length;
+    const next = analyse(after).singles.filter((sg) => sg.step === 1).length;
     status(`Filled ${placed} cell${placed === 1 ? '' : 's'}.` + (next ? ` ${next} new single${next === 1 ? '' : 's'} — click again.` : ''), 'ok');
   }
 
@@ -979,7 +980,7 @@
       <div class="sdkh-pin" hidden></div>
       <div class="sdkh-sec"><b>3 · Fill in</b><small>answers typed for you</small></div>
       <div class="sdkh-actions">
-        <button data-act="fill" title="Alt+Shift+F — type the digit into every single-option cell">⚡ Fill singles</button>
+        <button data-act="fill" title="Alt+Shift+F — type the digit into every cell where only one digit fits as the board stands (your notes included) — singles that need an earlier hint first are left for you">⚡ Fill singles</button>
         <button data-act="turbo" class="sdkh-finish-btn" title="Finish grid, turbo: types the rest of the solution one digit at a time, in the order you could find it — simplest techniques first — as fast as the game takes it (click twice to confirm)">🏁 Finish · turbo</button>
       </div>
       <div class="sdkh-actions sdkh-actions-1">

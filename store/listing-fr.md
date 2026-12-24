@@ -45,7 +45,7 @@ N'IMPORTE QUELLE GRILLE — DE 4×4 À 16×16
 
 BON À SAVOIR
 • Un badge de difficulté dans la barre de titre évalue ce qui reste de la grille sur l'échelle de sudoku.com (1–2 Facile · 3–4 Moyen · 5–6 Difficile · 7–8 Expert · 9–10 Extrême) et baisse à mesure que vous la remplissez, jusqu'à 0/10 une fois résolue.
-• Fonctionne en Classic et Killer, sur le défi quotidien et les éditions spéciales (ex. Storybook).
+• Fonctionne en Classic et Killer, sur le défi quotidien et les éditions spéciales (ex. Storybook). En Killer, les cages comptent : combinaisons de cage, « pointing » de cage et règle des 45, et Finish grid les résout aussi.
 • Se met à jour en direct pendant que vous jouez, fonctionne sur une nouvelle grille avant le premier coup, ne dessine jamais par-dessus une fenêtre du site, et se met en veille quand aucune partie n'est à l'écran.
 • Si l'une de vos notes exclut le chiffre qui va réellement dans la case, le panneau vous le signale et montre où, au lieu de donner un indice faux.
 • Panneau léger et déplaçable ; le vert est réservé aux cases où un seul chiffre est possible.

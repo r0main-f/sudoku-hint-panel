@@ -34,6 +34,18 @@
   // classic/killer/events: /api/v2/level/…   daily challenge: /api/dc/2026-10-25   postcards: /api/content/…
   // switching difficulty in the page: /api/v2/classic/medium/app_start
   const LEVEL_URL = /\/api\/(v\d+\/)?(level\/(?!finish)|dc\/(?!finish)|content\/|(classic|killer)\/[a-z]+\/app_start)/;
+  // Killer: each cage with its sum, worked out from the puzzle's cages (cell lists) and solution as
+  // the game does; only the sums are passed on.
+  function killerCages(data) {
+    try {
+      if (!Array.isArray(data.cages) || !data.cages.length) return null;
+      let sol = data.solution;
+      if (typeof sol === 'string') sol = sol.includes(',') ? sol.split(',') : sol.split('');
+      if (!Array.isArray(sol) || sol.length !== 81) return null;
+      sol = sol.map(Number);
+      return data.cages.map((c) => ({ cells: c.map(Number), sum: c.reduce((t, i) => t + sol[+i], 0) }));
+    } catch (e) { return null; }
+  }
   function onLevel(url, data) {
     try {
       if (!data || typeof data.mission !== 'string' || !/^\d{81}$/.test(data.mission)) return;
@@ -41,6 +53,7 @@
         id: data.id,
         mission: data.mission,
         type: /killer/.test(url) ? 'killer' : 'classic',
+        cages: killerCages(data),
         t: Date.now(),
       });
       signal();

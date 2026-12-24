@@ -11,7 +11,7 @@
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // ---------------------------------------------------------------- engine (engine.js)
-  // sudoku.com plays the classic 9×9 grid.
+  // sudoku.com plays the classic 9×9 grid; on Killer puzzles the engine gets the cages (setCages).
   const ENGINE = createSudokuEngine(3, 3);
   const { CAT_OF, FISH, GRADE_CUTS, GRADE_LEVELS, GRADE_STEPS, GROUP_CATS, MAIN_TIERS, MAX_CHAIN, PEERS, ROWS, COLS, TECH_NAMES, TIERS, UNITS, addElim, analyse, analyseFresh, anySingle, boxOf, candidates, cellName, combos, effectiveCands, findChains, findColoring, findFish, findForcing, findHidden, findPointing, findQuads, findRectangles, findSubsets, findWings, gradeGrid, has, notesCheck, notesComplete, range9, sees, solveGrid, solvePath, tryDigit } = ENGINE;
   // what each hint says (explain.js)
@@ -43,9 +43,24 @@
     return lv;
   }
 
+  // Killer: the cages, each with its sum. sudoku.com keeps the cages (cell lists) and the solution
+  // with the game and works the sums out from them, as does this: only the sums are kept.
+  function cagesOf(g) {
+    if (!g || !Array.isArray(g.cages) || !g.cages.length) return null;
+    if (g.cages.every((c) => c && Array.isArray(c.cells) && Number.isFinite(+c.sum))) return g.cages.map((c) => ({ cells: c.cells.map(Number), sum: +c.sum }));
+    let sol = g.solution;
+    if (typeof sol === 'string') sol = sol.includes(',') ? sol.split(',') : sol.split('');
+    if (!Array.isArray(sol)) return null;
+    sol = sol.map(Number);
+    if (sol.length !== 81 || sol.some((v) => !(v >= 1 && v <= 9))) return null;
+    if (!g.cages.every((c) => Array.isArray(c) && c.every((i) => Number.isInteger(+i) && +i >= 0 && +i < 81))) return null;
+    return g.cages.map((c) => ({ cells: c.map(Number), sum: c.reduce((t, i) => t + sol[+i], 0) }));
+  }
+
   function levelState(lv) {
     return {
       raw: 'level:' + lv.id,
+      cages: lv.cages || null,
       grid: lv.mission.split('').map(Number),
       mistake: Array(81).fill(false),
       notes: Array.from({ length: 81 }, () => new Set()),
@@ -55,6 +70,7 @@
   function toState(raw, g) {
     return {
       raw,
+      cages: cagesOf(g),
       grid: g.values.map((v) => Number(v.val) || 0),
       mistake: g.values.map((v) => !!v.mistake),
       notes: Array.from({ length: 81 }, (_, i) =>
@@ -62,8 +78,15 @@
     };
   }
 
+  // The state, with the engine set for it: cages on a Killer puzzle, none on a classic one.
   function readState() {
-    const page = pageInfo();
+    const page = pageInfo(), st = readStateRaw(page);
+    if (page.type !== 'killer') { ENGINE.setCages(null); return st; }
+    if (st.error) return st;
+    if (!st.cages || !ENGINE.setCages(st.cages)) return { error: 'Killer: the cages can’t be read yet — make a first move and the hints appear.' };
+    return st;
+  }
+  function readStateRaw(page) {
     if (page.mode !== 'main') return readSpecialState(page);
 
     const key = page.type === 'killer' ? 'main_game_killer' : 'main_game';
@@ -350,7 +373,6 @@
   async function finishGrid(mode = 'turbo') {
     const st = readState();
     if (st.error) return status(st.error, 'err');
-    if (pageInfo().type === 'killer') return status('Finish grid isn’t available for Killer puzzles (cages aren’t used).', 'warn');
     if (st.mistake.some(Boolean)) return status('There is a wrong digit on the board — fix it first.', 'err');
     if (!st.grid.includes(0)) return status('The grid is already complete.', 'ok');
     const path = solvePath(st.grid);
@@ -468,6 +490,7 @@
   // From the simplest help to the most advanced; expert ones sit in a folded group.
   const CATS = [
     { id: 'single', label: 'Single option', key: 'H' },
+    { id: 'cages', label: 'Cage sums & 45 rule', killer: true },
     { id: 'pointing', label: 'Pointing', key: 'L' },
     { id: 'subsets', label: 'Pairs & triples', key: 'P' },
     { id: 'coloring', label: 'Chains', key: 'K' },
@@ -593,7 +616,7 @@
       return;
     }
     const a = analyse(st);
-    const groups = Object.fromEntries(GROUP_CATS.map((c) => [c, a[c]]));
+    const groups = Object.fromEntries([...CATS.map((c) => [c.id, []]), ...GROUP_CATS.map((c) => [c, a[c] || []])]);
     // stable colors: pairs/triples first, then pointing
     let nColor = 0;
     for (const c of GROUP_CATS) a[c].forEach((g) => { g.color = g.colorOf ? CHAIN_COLORS[0] : PALETTE[nColor++ % PALETTE.length]; });
@@ -811,7 +834,7 @@
       if (assist.level === 1) {
         const look = cur.cat === 'single' ? { cells: u.cells, chip: `look in ${u.name}`, unit: u } : hintLook(x);
         look.cells.forEach((j) => cells[j].classList.add('sdkh-look'));
-        placeChip(look.chip, look.unit ? look.unit.cells[4] : look.cells[0], g);
+        placeChip(look.chip, look.unit ? look.unit.cells[Math.floor((look.unit.cells.length - 1) / 2)] : look.cells[0], g);   // the middle cell (a cage can be small)
       } else if (cur.cat === 'single') {
         const c = cells[x.i];
         c.classList.add('sdkh-single', 'sdkh-strong');
@@ -888,6 +911,8 @@
         if (d === sg.d) continue;
         const w = whyNot(sg.i, d, st, a);
         if (/^(row|column|box) /.test(w.key)) ring(blockerIn(w.key, d));
+        else if (w.key === 'cage-has') ring(w.at);                       // killer: already in the cell's cage
+        else if (w.key === 'cage-sum') mark(cells[sg.i], 'sdkh-elim', d);   // killer: can't help make the cage's sum
         else if (w.key.startsWith('h')) { mark(cells[sg.i], 'sdkh-elim', d); usedHints.add(+w.key.slice(1)); }
         else if (w.key === 'notes') { mark(cells[sg.i], 'sdkh-elim-notes', d); byNotes++; }
       }
@@ -900,6 +925,8 @@
         if (j === sg.i || st.grid[j]) continue;
         const w = whyNot(j, sg.d, st, a, u.name);
         if (/^(row|column|box) /.test(w.key)) { ring(blockerIn(w.key, sg.d)); cross(j, 'sdkh-no'); }
+        else if (w.key === 'cage-has') { ring(w.at); cross(j, 'sdkh-no'); }
+        else if (w.key === 'cage-sum') cross(j, 'sdkh-no');
         else if (w.key.startsWith('h')) { cross(j, 'sdkh-no sdkh-no-hint'); usedHints.add(+w.key.slice(1)); }
         else { cross(j, 'sdkh-no sdkh-no-notes'); byNotes++; }   // erased in the player's own notes
       }
@@ -1058,6 +1085,13 @@
     gradeEl.hidden = g == null;
     if (g == null) return;
     const n = g.score;
+    if (ENGINE.cageList()) {   // killer: the /10 scale is set on classic grids, so say the hardest step instead
+      gradeEl.textContent = n === 0 ? 'solved' : 'killer';
+      gradeEl.dataset.g = n;
+      gradeEl.style.setProperty('--h', String(Math.round(130 - Math.max(0, g.tech - 1) * 13)));
+      gradeEl.title = n === 0 ? 'Grid solved' : `Killer: the hardest step left is ${TECH_NAMES[g.tech]}. (The /10 scale is set on classic grids.)`;
+      return;
+    }
     gradeEl.textContent = `${n}/10`;
     gradeEl.dataset.g = n;
     gradeEl.style.setProperty('--h', String(Math.round(130 - (n - 1) * 13)));   // green → red
@@ -1075,7 +1109,7 @@
     showGrade(shown);
   }
   function updateGrade(st) {
-    if (!st || st.error || pageInfo().type === 'killer') { gradeKey = ''; gradeShown = null; showGrade(null); return; }   // killer: cages aren't used
+    if (!st || st.error) { gradeKey = ''; gradeShown = null; showGrade(null); return; }
     const key = st.grid.join('');
     if (key === gradeKey) return;
     gradeKey = key;
@@ -1116,6 +1150,7 @@
       return;
     }
     const counts = { single: res.singles.length };
+    for (const c of CATS) counts[c.id] = counts[c.id] || 0;
     for (const c of GROUP_CATS) counts[c] = res.groups[c].length;
     const total = Object.values(counts).reduce((x, y) => x + y, 0);
     const expertN = CATS.filter((c) => c.expert).reduce((x, c) => x + counts[c.id], 0);
@@ -1130,6 +1165,7 @@
       : total ? 'Help available:' : 'No help found with these techniques.';
     for (const c of CATS) {
       const el = catEls[c.id];
+      el.hidden = !!c.killer && !ENGINE.cageList();   // the cage hints only on Killer puzzles
       el.querySelector('.sdkh-count').textContent = String(counts[c.id]);
       el.classList.toggle('sdkh-has', counts[c.id] > 0);
       el.classList.toggle('sdkh-off', !opts.show[c.id]);

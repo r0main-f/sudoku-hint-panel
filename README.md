@@ -87,6 +87,8 @@ Regular games on sudoku.com also count for its tournaments and leaderboards. Hin
 
 Works on Classic and Killer games, the daily challenge and special editions (e.g. Storybook). Requires Chrome 111 or later.
 
+**Killer puzzles:** the cages count. Candidates leave out a digit already in the cell's cage and any digit that can't help make the cage's sum, so a one-cell cage or a cage's last cell is a single right away. Three Killer techniques come first among the hints, in their own group *Cage sums & 45 rule*: **cage combinations** (with the notes around it, only some ways to make the sum fit), **cage pointing** (a digit every combination of a cage needs, whose places lie in one row, column or box), and **the 45 rule** (a row, column or box adds up to 45: the cells outside its whole cages, or the cells its cages have outside it, make the rest). Unique rectangles are off on Killer grids, since cage sums usually forbid the swap they rely on. Finish grid works, simplest first; the badge shows *killer* and, on hover, the hardest step left (the /10 scale is set on classic grids). The cages and their sums are worked out as the game does, from the cages and solution sudoku.com keeps with the puzzle; only the sums are used.
+
 ## How it works
 
 sudoku.com draws its grid on a canvas, but keeps the live game (digits, notes, mistakes) in the page's local storage and loads each new puzzle from its own API. The extension:
@@ -117,8 +119,7 @@ No data is collected or sent anywhere; see [PRIVACY.md](PRIVACY.md).
 
 ## Limits
 
-- Killer cages are not used when computing candidates (rows, columns and boxes only): hints stay correct, just less narrowed.
-- **Fill singles** and **Finish grid** won't run while a wrong digit is on the board. **Finish grid** is off for Killer puzzles, since cages aren't used.
+- **Fill singles** and **Finish grid** won't run while a wrong digit is on the board. On a brand-new Killer puzzle the cages are read from the puzzle as it loads; if the page was opened on a puzzle already loaded and not yet saved, the hints appear after the first move.
 - The extension depends on how sudoku.com stores its games; if the site changes, the panel shows a message instead of guessing. Issues and pull requests are welcome.
 
 ## License

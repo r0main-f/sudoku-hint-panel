@@ -32,15 +32,163 @@
       coloring: 'coloring', quad: 'quads', 'hidden quad': 'quads', 'x-wing': 'fish', swordfish: 'fish', jellyfish: 'fish',
       'xy-wing': 'wings', 'xyz-wing': 'wings', 'w-wing': 'wings', ur: 'ur', 'x-chain': 'chains', 'xy-chain': 'chains', forcing: 'forcing' };
     const GROUP_CATS = ['pointing', 'subsets', 'coloring', 'quads', 'fish', 'wings', 'ur', 'chains', 'forcing'];
+    Object.assign(CAT_OF, { cage: 'cages', 'cage-pointing': 'cages', innie: 'cages', outie: 'cages' });   // killer hints
+
+    // ---------------------------------------------------------------- killer cages
+    // setCages([{ cells, sum }]) turns the grid into a Killer sudoku; setCages(null) back to classic.
+    // With cages: no digit repeats inside a cage (cage mates become peers), and a cage's digits add up
+    // to its sum. The arrays shared with the panels (PEERS, GROUP_CATS, TECH_NAMES) change in place.
+    // Without cages nothing below changes anything: the classic engine is exactly as before.
+    const FULL = (N * (N + 1)) / 2;   // what a row, column or box adds up to (45)
+    const BASE_PEERS = PEERS.map((p) => p.slice());
+    const NMASK = 1 << N, SUMOF = new Int32Array(NMASK), POP = new Int32Array(NMASK);
+    for (let m = 1; m < NMASK; m++) { const b = 31 - Math.clz32(m & -m); SUMOF[m] = SUMOF[m & (m - 1)] + b + 1; POP[m] = POP[m & (m - 1)] + 1; }
+    const maskDigits = (m) => DIGITS.filter((d) => m & (1 << (d - 1)));
+    let CAGES = null, cageOf = null, cageKey = '';
+    function setCages(list) {
+      const key = list && list.length ? list.map((c) => c.sum + ':' + c.cells.join('.')).join('|') : '';
+      if (key === cageKey) return !!CAGES;
+      cageKey = key;
+      CAGES = null; cageOf = null;
+      if (key) {
+        const seen = new Array(NN).fill(-1);
+        const cs = list.map((c, k) => {
+          const cells = [...c.cells].map(Number).sort(num);
+          cells.forEach((i) => { seen[i] = k; });
+          return { k, cells, sum: +c.sum, name: `cage ${c.sum} at ${cellName(cells[0])}` };
+        });
+        if (seen.every((k) => k >= 0)) { CAGES = cs; cageOf = seen; }   // every cell in exactly one cage, or no killer
+      }
+      for (let i = 0; i < NN; i++) {
+        const p = new Set(BASE_PEERS[i]);
+        if (CAGES) for (const j of CAGES[cageOf[i]].cells) if (j !== i) p.add(j);
+        PEERS[i].length = 0; PEERS[i].push(...[...p].sort(num));
+      }
+      const gi = GROUP_CATS.indexOf('cages');
+      if (CAGES && gi < 0) GROUP_CATS.unshift('cages');
+      if (!CAGES && gi >= 0) GROUP_CATS.splice(gi, 1);
+      if (typeof TECH_NAMES !== 'undefined') TECH_NAMES[4] = CAGES ? 'cage sums, the 45 rule or pointing' : 'pointing';
+      solCache = { key: '', sol: null }; analyseCache = { key: '', a: null };
+      return !!CAGES;
+    }
+    const cageList = () => CAGES;
+    const cageAt = (i) => (CAGES ? CAGES[cageOf[i]] : null);
+    const groupByName = (name) => (CAGES && CAGES.find((c) => c.name === name)) || null;
+    // the digits a cage's empty cells can still take, from its sum alone: the union of every set of
+    // distinct, unused digits of the right count that makes what is left of the sum
+    function cageUnion(cells, sum, grid) {
+      let used = 0, s = 0, k = 0;
+      for (const i of cells) if (grid[i]) { used |= 1 << (grid[i] - 1); s += grid[i]; } else k++;
+      let u = 0;
+      if (!k) return 0;
+      for (let m = 1; m < NMASK; m++) if (POP[m] === k && SUMOF[m] === sum - s && !(m & used)) u |= m;
+      return u;
+    }
+    // Which digit each empty cell of a (real or virtual) cage can take, given the candidates: every
+    // way to give the empty cells distinct digits that make the rest of the sum, walked forward then
+    // backward over the sets of digits used so far. → { empty, feas: [Set], finals: [mask], rem } or null
+    function cageFeasible(cells, sum, cand, grid) {
+      let used = 0, s = 0;
+      const empty = [];
+      for (const i of cells) if (grid[i]) { used |= 1 << (grid[i] - 1); s += grid[i]; } else if (cand[i]) empty.push(i);
+      if (!empty.length) return null;
+      const rem = sum - s, F = [new Set([0])];
+      for (const i of empty) {
+        const nx = new Set();
+        for (const m of F[F.length - 1]) for (const d of cand[i]) { const b = 1 << (d - 1); if (!(m & b) && !(used & b) && SUMOF[m | b] <= rem) nx.add(m | b); }
+        F.push(nx);
+      }
+      const finals = [...F[empty.length]].filter((m) => SUMOF[m] === rem);
+      let B = new Set(finals);
+      const feas = empty.map(() => new Set());
+      for (let k = empty.length - 1; k >= 0; k--) {
+        const pb = new Set();
+        for (const m of F[k]) for (const d of cand[empty[k]]) { const b = 1 << (d - 1); if (!(m & b) && !(used & b) && B.has(m | b)) { feas[k].add(d); pb.add(m); } }
+        B = pb;
+      }
+      return { empty, feas, finals, rem };
+    }
+    const combosText = (finals) => finals.map((m) => maskDigits(m).join('+')).sort().slice(0, 6);
+
+    // Cage combinations: the digits a cage's cells can't take, given its sum and the other cells' notes.
+    // Cage pointing: a digit every combination of a cage uses, whose places in the cage all lie in one
+    // row, column or box — that unit's other cells lose it.
+    function findCageSums(cand, grid) {
+      if (!CAGES) return [];
+      const out = [];
+      for (const c of CAGES) {
+        const r = cageFeasible(c.cells, c.sum, cand, grid);
+        if (!r) continue;
+        const elims = new Map(), cellDigits = new Map();
+        r.empty.forEach((i, k) => {
+          cellDigits.set(i, [...r.feas[k]].sort(num));
+          for (const d of cand[i]) if (!r.feas[k].has(d)) addElim(elims, i, d);
+        });
+        const all = [...new Set(r.empty.flatMap((i, k) => [...r.feas[k]]))].sort(num);
+        if (elims.size) out.push({ kind: 'cage', cells: r.empty, digits: all, elims, units: [c.name], cage: c.name, sum: c.sum, rem: r.rem, combos: combosText(r.finals), cellDigits });
+        if (!r.finals.length) continue;
+        const need = r.finals.reduce((a, m) => a & m, NMASK - 1);
+        for (const d of maskDigits(need)) {
+          const where = r.empty.filter((i, k) => r.feas[k].has(d));
+          if (!where.length) continue;
+          for (const u of UNITS) {
+            if (!where.every((i) => u.cells.includes(i))) continue;
+            const el = new Map();
+            for (const j of u.cells) if (!c.cells.includes(j) && has(cand, j, d)) addElim(el, j, d);
+            if (el.size) out.push({ kind: 'cage-pointing', cells: where, digits: [d], elims: el, units: [c.name, u.name], cage: c.name, sum: c.sum, combos: combosText(r.finals) });
+          }
+        }
+      }
+      return out;
+    }
+    // The 45 rule. A row, column or box adds up to 45. Innies: the cages lying wholly inside it make S,
+    // so its other cells make 45 − S (they are all different: same unit). Outies: the cages it touches
+    // make T, so the cells they have outside it make T − 45 (used when that is one cell, or the cells
+    // share a unit). Either set of cells is then a cage of its own; what it erases is the hint.
+    function findInnies(cand, grid) {
+      if (!CAGES) return [];
+      const out = [], done = new Set();
+      const tryVirtual = (kind, unit, cells, sum, from) => {
+        if (!cells.length || cells.length > 5) return;
+        const key = kind + cells.join(',') + ':' + sum;
+        if (done.has(key)) return;
+        done.add(key);
+        const r = cageFeasible(cells, sum, cand, grid);
+        if (!r) return;
+        const elims = new Map(), cellDigits = new Map();
+        r.empty.forEach((i, k) => { cellDigits.set(i, [...r.feas[k]].sort(num)); for (const d of cand[i]) if (!r.feas[k].has(d)) addElim(elims, i, d); });
+        if (!elims.size) return;
+        const all = [...new Set(r.empty.flatMap((i, k) => [...r.feas[k]]))].sort(num);
+        out.push({ kind, cells: r.empty, digits: all, elims, units: [unit.name], sum, rem: r.rem, cagesUsed: from.length, partOf: cells, combos: combosText(r.finals), cellDigits });
+      };
+      for (const u of UNITS) {
+        const inU = new Set(u.cells), touching = [...new Set(u.cells.map((i) => cageOf[i]))].map((k) => CAGES[k]);
+        const inside = touching.filter((c) => c.cells.every((i) => inU.has(i)));
+        const rest = u.cells.filter((i) => !inside.some((c) => c.cells.includes(i)));
+        tryVirtual('innie', u, rest, FULL - inside.reduce((t, c) => t + c.sum, 0), inside);
+        const outside = touching.flatMap((c) => c.cells.filter((i) => !inU.has(i)));
+        const sameUnit = outside.length === 1 || UNITS.some((v) => outside.every((i) => v.cells.includes(i)));
+        if (outside.length && sameUnit) tryVirtual('outie', u, outside, touching.reduce((t, c) => t + c.sum, 0) - FULL, touching);
+      }
+      return out;
+    }
+    const findKiller = (cand, grid) => (CAGES ? [...findCageSums(cand, grid), ...findInnies(cand, grid)] : []);
 
 
     function candidates(grid) {
-      return grid.map((v, i) => {
+      const cand = grid.map((v, i) => {
         if (v) return null;
         const s = new Set(DIGITS);
         for (const p of PEERS[i]) s.delete(grid[p]);
         return s;
       });
+      if (CAGES) for (const c of CAGES) cagePrune(c, grid, cand);   // killer: only digits that can make the cage's sum
+      return cand;
+    }
+    // keep in a cage's empty cells only the digits some combination of its sum still uses
+    function cagePrune(c, grid, cand) {
+      const u = cageUnion(c.cells, c.sum, grid);
+      for (const i of c.cells) if (cand[i]) for (const d of [...cand[i]]) if (!(u & (1 << (d - 1)))) cand[i].delete(d);
     }
 
     // The player's notes count only once every empty cell has notes (e.g. after
@@ -65,14 +213,26 @@
       const key = grid.join('');
       if (solCache.key === key) return solCache.sol;
       const g = grid.slice();
-      let budget = N > 9 ? 2000000 : 200000;
+      let budget = N > 9 || CAGES ? 2000000 : 200000;
+      const cageOK = (i, d) => {   // after d in i, can the cage still make its sum?
+        const c = CAGES[cageOf[i]];
+        let s = d, used = 1 << (d - 1), left = 0;
+        for (const j of c.cells) if (j !== i) { if (g[j]) { s += g[j]; used |= 1 << (g[j] - 1); } else left++; }
+        const rem = c.sum - s;
+        if (!left) return rem === 0;
+        let lo = 0, hi = 0, n = 0;
+        for (let x = 1; x <= N && n < left; x++) if (!(used & (1 << (x - 1)))) { lo += x; n++; }
+        n = 0;
+        for (let x = N; x >= 1 && n < left; x--) if (!(used & (1 << (x - 1)))) { hi += x; n++; }
+        return rem >= lo && rem <= hi;
+      };
       const go = () => {
         if (--budget < 0) return false;
         let best = -1, bestC = null;
         for (let i = 0; i < NN; i++) {
           if (g[i]) continue;
           const c = [];
-          for (let d = 1; d <= N; d++) if (!PEERS[i].some((p) => g[p] === d)) c.push(d);
+          for (let d = 1; d <= N; d++) if (!PEERS[i].some((p) => g[p] === d) && (!CAGES || cageOK(i, d))) c.push(d);
           if (!c.length) return false;
           if (!bestC || c.length < bestC.length) { best = i; bestC = c; if (c.length === 1) break; }
         }
@@ -576,11 +736,11 @@
     // Techniques by difficulty. Each round uses the first tier that finds
     // something, so a harder technique only appears when nothing simpler helps.
     const TIERS = [
-      (c) => [...findSubsets(c), ...findHidden(c), ...findPointing(c)],
+      (c, grid) => [...findKiller(c, grid), ...findSubsets(c), ...findHidden(c), ...findPointing(c)],
       (c) => findColoring(c),
       (c) => [...findQuads(c), ...findFish(c, [2])],
       (c) => [...findFish(c, [3, 4]), ...findWings(c)],
-      (c) => findRectangles(c),
+      (c) => (CAGES ? [] : findRectangles(c)),   // a unique rectangle assumes two digits could swap: cage sums usually forbid it
       (c) => findChains(c),
       (c, grid) => findForcing(c, grid),
     ];
@@ -598,11 +758,11 @@
       'pointing', 'pairs & triples', 'chains', 'quads or X-wing', 'swordfish, jellyfish, wings or unique rectangles',
       'long chains', 'forcing chains, or beyond'];
     const GRADE_STEPS = [
-      [4, (c) => findPointing(c)],
+      [4, (c, g) => [...findKiller(c, g), ...findPointing(c)]],
       [5, (c) => [...findSubsets(c), ...findHidden(c)]],
       [6, (c) => findColoring(c)],
       [7, (c) => [...findQuads(c), ...findFish(c, [2])]],
-      [8, (c) => [...findFish(c, [3, 4]), ...findWings(c), ...findRectangles(c)]],
+      [8, (c) => [...findFish(c, [3, 4]), ...findWings(c), ...(CAGES ? [] : findRectangles(c))]],
       [9, (c) => findChains(c)],
       [10, (c, g) => findForcing(c, g)],
     ];
@@ -612,7 +772,7 @@
       if (!grid0.includes(0)) return { score: 0, tech: 0 };
       if (!solveGrid(grid0)) return null;   // a wrong digit on the board: no grade
       const grid = grid0.slice(), cand = candidates(grid);
-      const put = (i, d) => { grid[i] = d; cand[i] = null; for (const p of PEERS[i]) if (cand[p]) cand[p].delete(d); };
+      const put = (i, d) => { grid[i] = d; cand[i] = null; for (const p of PEERS[i]) if (cand[p]) cand[p].delete(d); if (CAGES) cagePrune(CAGES[cageOf[i]], grid, cand); };
       const hiddenIn = (units) => {
         const out = new Map();
         for (const u of units) for (let d = 1; d <= N; d++) {
@@ -654,7 +814,7 @@
       const sol = solveGrid(grid0);
       if (!sol) return null;
       const grid = grid0.slice(), cand = candidates(grid), steps = [];
-      const put = (i, d) => { grid[i] = d; cand[i] = null; for (const p of PEERS[i]) if (cand[p]) cand[p].delete(d); };
+      const put = (i, d) => { grid[i] = d; cand[i] = null; for (const p of PEERS[i]) if (cand[p]) cand[p].delete(d); if (CAGES) cagePrune(CAGES[cageOf[i]], grid, cand); };
       const hiddenIn = (units) => {
         for (const u of units) for (let d = 1; d <= N; d++) {
           if (u.cells.some((j) => grid[j] === d)) continue;
@@ -714,7 +874,7 @@
     // }
     let analyseCache = { key: '', a: null };
     function analyse(st, maxTier = TIERS.length) {
-      const key = maxTier + '|' + st.grid.join('') + '|' + st.notes.map((n) => [...n].join('')).join(',');
+      const key = maxTier + '|' + cageKey + '|' + st.grid.join('') + '|' + st.notes.map((n) => [...n].join('')).join(',');
       if (analyseCache.key === key) return analyseCache.a;
       const a = analyseFresh(st, maxTier);
       analyseCache = { key, a };
@@ -821,7 +981,7 @@
       for (const c of GROUP_CATS) byCat[c] = hints.filter((g) => CAT_OF[g.kind] === c).sort(order);
       return { cand: cand0, singles, dead, ...byCat, hints, removedBy, usesNotes: nc.use, badNotes: nc.bad, reduced: cand };
     }
-    return { N, NN, BR, BC, DIGITS, ALL, CAT_OF, FISH, GRADE_CUTS, GRADE_LEVELS, GRADE_STEPS, GROUP_CATS, MAIN_TIERS, MAX_CHAIN, PEERS, ROWS, COLS, TECH_NAMES, TIERS, UNITS, addElim, analyse, analyseFresh, anySingle, boxOf, candidates, cellName, combos, effectiveCands, findChains, findColoring, findFish, findForcing, findHidden, findPointing, findQuads, findRectangles, findSubsets, findWings, gradeGrid, has, notesCheck, notesComplete, range9, sees, solveGrid, solvePath, tryDigit };
+    return { N, NN, BR, BC, DIGITS, ALL, CAT_OF, FULL, setCages, cageList, cageAt, groupByName, cageUnion, cageFeasible, findCageSums, findInnies, findKiller, maskDigits, FISH, GRADE_CUTS, GRADE_LEVELS, GRADE_STEPS, GROUP_CATS, MAIN_TIERS, MAX_CHAIN, PEERS, ROWS, COLS, TECH_NAMES, TIERS, UNITS, addElim, analyse, analyseFresh, anySingle, boxOf, candidates, cellName, combos, effectiveCands, findChains, findColoring, findFish, findForcing, findHidden, findPointing, findQuads, findRectangles, findSubsets, findWings, gradeGrid, has, notesCheck, notesComplete, range9, sees, solveGrid, solvePath, tryDigit };
   }
   if (typeof module !== 'undefined' && module.exports) module.exports = { createSudokuEngine };
   else root.createSudokuEngine = createSudokuEngine;

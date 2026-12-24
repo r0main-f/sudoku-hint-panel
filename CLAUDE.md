@@ -1,7 +1,7 @@
 # Sudoku Hint Panel — notes for working on this repo
 
 ## Code layout
-- `extension/engine.js` — the solver, for any grid size (`createSudokuEngine(boxRows, boxCols)`); no DOM.
+- `extension/engine.js` — the solver, for any grid size (`createSudokuEngine(boxRows, boxCols)`), and Killer cages (`setCages([{cells, sum}])`, `null` for classic); no DOM.
 - `extension/content.js` — sudoku.com: reads the game, draws the panel and overlay, uses the engine as 9×9.
 - `extension/page-bridge.js` — runs in the page; signals saves and newly loaded puzzles.
 - `extension/explain.js` — what each hint says and the assist order (`createExplainer(engine)`); no DOM.
@@ -12,7 +12,7 @@
 
 ## Tests — run before every commit that touches the engine
 `node tests/run.js`: the 9×9 continuity fingerprints (`tests/golden-9x9.js` for the engine,
-`tests/explain-9x9.js` for hint texts and assist order) and all grid sizes (`tests/sizes.js`). If a fingerprint changes on purpose, re-record with
+`tests/explain-9x9.js` for hint texts and assist order) all grid sizes (`tests/sizes.js`) and Killer cages (`tests/killer.js`; `--fixture` rewrites `tests/fixtures/killer-sample.json`). If a fingerprint changes on purpose, re-record with
 `node tests/golden-9x9.js --update` and say why in the commit.
 
 Finish (turbo and human-style) on sudoku.com: `python3 tests/browser/test_sudoku_com.py`.

@@ -162,7 +162,11 @@
       }
       const h = a.removedBy.get(i + ':' + d);
       if (h != null) return { key: 'h' + h, text: `erased by ${hintLabel(a.hints[h])}` };
-      if (cage && !(E.cageUnion(cage.cells, cage.sum, st.grid) & (1 << (d - 1)))) return { key: 'cage-sum', text: `${S(d)} can't help make ${cage.sum} in its cage` };
+      if (cage) {   // killer: d can't make the cage's sum with what its other cells can take
+        if (!(E.cageUnion(cage.cells, cage.sum, st.grid) & (1 << (d - 1)))) return { key: 'cage-sum', text: `${S(d)} can't help make ${cage.sum} in its cage` };
+        const base = E.candidates(st.grid)[i];
+        if (base && !base.has(d)) return { key: 'cage-sum', text: `with what the rest of its cage can take, ${S(d)} can't make ${cage.sum}` };
+      }
       if (a.usesNotes && !st.notes[i].has(d)) return { key: 'notes', text: 'not in your notes' };
       return { key: '?', text: 'excluded' };
     }

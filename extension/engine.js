@@ -182,13 +182,16 @@
         for (const p of PEERS[i]) s.delete(grid[p]);
         return s;
       });
-      if (CAGES) for (const c of CAGES) cagePrune(c, grid, cand);   // killer: only digits that can make the cage's sum
+      if (CAGES) for (const c of CAGES) cagePrune(c, grid, cand);   // killer: only digits that can still make the cage's sum
       return cand;
     }
-    // keep in a cage's empty cells only the digits some combination of its sum still uses
+    // Keep in a cage's empty cells only the digits that can still make its sum with what its other cells
+    // can take: in a cage of 15 whose other cell can only be 7 or 8, a 6 goes (it would need a 9).
     function cagePrune(c, grid, cand) {
       const u = cageUnion(c.cells, c.sum, grid);
       for (const i of c.cells) if (cand[i]) for (const d of [...cand[i]]) if (!(u & (1 << (d - 1)))) cand[i].delete(d);
+      const r = cageFeasible(c.cells, c.sum, cand, grid);
+      if (r) r.empty.forEach((i, k) => { for (const d of [...cand[i]]) if (!r.feas[k].has(d)) cand[i].delete(d); });
     }
 
     // The player's notes count only once every empty cell has notes (e.g. after

@@ -59,6 +59,7 @@ function count(cages, limit = 2) {
 const rnd = seeded(2024);
 const empty = () => Array.from({ length: 81 }, () => new Set());
 const seen = { cage: 0, 'cage-pointing': 0, innie: 0, outie: 0 };
+let unsupported = 0, supportChecks = 0;
 let puzzles = 0, unique = 0, wrongElim = 0, wrongSingle = 0, solvedOK = 0, pathOK = 0, reached = 0, slow = 0, notCovered = 0;
 const classicBefore = JSON.stringify(E.analyse({ grid: [...'000041090004000006080000070000500000007300800002060305649802000721906000358000000'].map(Number), notes: empty() }), (k, v) => (v instanceof Set ? [...v] : v instanceof Map ? [...v] : v));
 for (const sol of sols) {
@@ -76,6 +77,19 @@ for (const sol of sols) {
   // hints, as the panel sees them, at a few points of the solve
   for (const frac of [0, 0.25, 0.5]) {
     const g = grid.slice(); sol.forEach((v, i) => { if (u === 1 && ((i * 7919) % 100) / 100 < frac) g[i] = v; });
+    // every candidate can make its cage's sum with candidates of the cage's other cells
+    // (a cage of 15 whose other cell can only be 7 or 8 leaves no 6: it would need a 9)
+    const cand = K.candidates(g);
+    for (const c of cages) {
+      const free = c.cells.filter((i) => !g[i]);
+      const rest = c.sum - c.cells.reduce((t, i) => t + g[i], 0), used = new Set(c.cells.map((i) => g[i]).filter(Boolean));
+      for (const i of free) for (const d of cand[i]) {
+        supportChecks++;
+        const others = free.filter((j) => j !== i);
+        const go = (k, left, taken) => (k === others.length ? left === 0 : [...cand[others[k]]].some((x) => !taken.has(x) && x <= left && go(k + 1, left - x, new Set([...taken, x]))));
+        if (used.has(d) || !go(0, rest - d, new Set([...used, d]))) unsupported++;
+      }
+    }
     const a = K.analyse({ grid: g, notes: empty() });
     for (const h of a.hints) { if (h.kind in seen) seen[h.kind]++; for (const [j, ds] of h.elims) if (ref && ds.includes(ref[j]) && u === 1) wrongElim++; }
     for (const sg of a.singles) if (u === 1 && sg.d !== sol[sg.i]) wrongSingle++;
@@ -98,6 +112,7 @@ const classicAfter = JSON.stringify(K.analyse({ grid: [...'000041090004000006080
 check(notCovered === 0, `${puzzles} killer puzzles (no digit given), cages cover every cell`);
 check(solvedOK === puzzles, `the solver finds a solution respecting every cage: ${solvedOK}/${puzzles} (${unique} with a unique solution)`);
 check(wrongElim === 0 && wrongSingle === 0, `no hint erases a digit of the solution (${wrongElim}), every single right (${wrongSingle})`);
+check(unsupported === 0, `every candidate can make its cage's sum with the other cells' candidates (${supportChecks} checked, ${unsupported} not)`);
 check(Object.values(seen).every((n) => n > 0), `cage techniques found: ${Object.entries(seen).map(([k, n]) => `${k} ${n}`).join(', ')}`);
 check(pathOK === puzzles, `Finish's path places every digit right: ${pathOK}/${puzzles}`);
 check(reached / puzzles > 60, `the panel's techniques place ${(reached / puzzles).toFixed(0)} of 81 digits per puzzle on average, by logic`);

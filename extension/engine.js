@@ -826,18 +826,33 @@
         }
         return null;
       };
-      let need = 0, given = 0;   // hardest erasing technique used since the last digit; digits given from the solution
+      // a row, column or box with one empty cell left: the units of the last digit first (it just filled them)
+      const lastCell = (near) => {
+        const order = near >= 0 ? [...UNITS.filter((u) => u.cells.includes(near)), ...UNITS] : UNITS;
+        for (const u of order) {
+          const empty = u.cells.filter((j) => !grid[j]);
+          if (empty.length !== 1) continue;
+          const d = DIGITS.find((x) => !u.cells.some((j) => grid[j] === x));
+          if (d && cand[empty[0]] && cand[empty[0]].has(d)) return [empty[0], d, u.name];
+        }
+        return null;
+      };
+      let need = 0, given = 0, last = -1;   // hardest erasing technique used since the last digit; digits given from the solution
       for (let guard = 0; guard < GUARD + 200 && grid.includes(0); guard++) {
-        // the easiest first: a cell where only one digit is possible, then the only place for a digit in a box,
-        // then in a row or column (the tech numbers stay the grading scale's: 3, 1, 2)
-        let mv = null, lvl = 3;
-        const one = cand.findIndex((c) => c && c.size === 1);
+        // the easiest first: the last empty cell of a row, column or box, then a cell where only one digit
+        // is possible, then the only place for a digit in a box, then in a row or column
+        // (the tech numbers stay the grading scale's: 3, 3, 1, 2)
+        let mv = null, lvl = 3, full = null;
+        const lc = lastCell(last);
+        if (lc) { mv = [lc[0], lc[1]]; full = lc[2]; }
+        const one = mv ? -1 : cand.findIndex((c) => c && c.size === 1);
         if (one >= 0) mv = [one, [...cand[one]][0]];
         if (!mv) { mv = hiddenIn(UNITS.slice(2 * N)); lvl = 1; }
         if (!mv) { mv = hiddenIn(UNITS.slice(0, 2 * N)); lvl = 2; }
         if (mv) {
           if (mv[1] !== sol[mv[0]]) break;   // can't happen with a unique solution; stay safe
-          put(mv[0], mv[1]); steps.push({ i: mv[0], d: mv[1], tech: Math.max(lvl, need) }); need = 0;
+          put(mv[0], mv[1]); last = mv[0];
+          steps.push(full && !need ? { i: mv[0], d: mv[1], tech: lvl, full } : { i: mv[0], d: mv[1], tech: Math.max(lvl, need) }); need = 0;
           continue;
         }
         let erased = false;
@@ -848,7 +863,7 @@
         if (!erased) {   // beyond the panel's techniques: give one digit (where the fewest fit), then carry on
           let i = -1;
           for (let j = 0; j < NN; j++) if (!grid[j] && (i < 0 || cand[j].size < cand[i].size)) i = j;
-          put(i, sol[i]); steps.push({ i, d: sol[i], tech: 10 }); need = 0; given++;
+          put(i, sol[i]); steps.push({ i, d: sol[i], tech: 10 }); need = 0; given++; last = i;
         }
       }
       for (let i = 0; i < NN; i++) if (!grid[i]) { steps.push({ i, d: sol[i], tech: 10 }); given++; }
@@ -984,7 +999,9 @@
       for (const c of GROUP_CATS) byCat[c] = hints.filter((g) => CAT_OF[g.kind] === c).sort(order);
       return { cand: cand0, singles, dead, ...byCat, hints, removedBy, usesNotes: nc.use, badNotes: nc.bad, reduced: cand };
     }
-    return { N, NN, BR, BC, DIGITS, ALL, CAT_OF, FULL, setCages, cageList, cageAt, groupByName, cageUnion, cageFeasible, findCageSums, findInnies, findKiller, maskDigits, FISH, GRADE_CUTS, GRADE_LEVELS, GRADE_STEPS, GROUP_CATS, MAIN_TIERS, MAX_CHAIN, PEERS, ROWS, COLS, TECH_NAMES, TIERS, UNITS, addElim, analyse, analyseFresh, anySingle, boxOf, candidates, cellName, combos, effectiveCands, findChains, findColoring, findFish, findForcing, findHidden, findPointing, findQuads, findRectangles, findSubsets, findWings, gradeGrid, has, notesCheck, notesComplete, range9, sees, solveGrid, solvePath, tryDigit };
+    // what a Finish step is called: 'last empty cell of row 4', or its technique
+    const stepName = (s) => (s.full ? `last empty cell of ${s.full}` : TECH_NAMES[s.tech]);
+    return { N, NN, BR, BC, DIGITS, ALL, CAT_OF, FULL, stepName, setCages, cageList, cageAt, groupByName, cageUnion, cageFeasible, findCageSums, findInnies, findKiller, maskDigits, FISH, GRADE_CUTS, GRADE_LEVELS, GRADE_STEPS, GROUP_CATS, MAIN_TIERS, MAX_CHAIN, PEERS, ROWS, COLS, TECH_NAMES, TIERS, UNITS, addElim, analyse, analyseFresh, anySingle, boxOf, candidates, cellName, combos, effectiveCands, findChains, findColoring, findFish, findForcing, findHidden, findPointing, findQuads, findRectangles, findSubsets, findWings, gradeGrid, has, notesCheck, notesComplete, range9, sees, solveGrid, solvePath, tryDigit };
   }
   if (typeof module !== 'undefined' && module.exports) module.exports = { createSudokuEngine };
   else root.createSudokuEngine = createSudokuEngine;

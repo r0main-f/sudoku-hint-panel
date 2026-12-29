@@ -370,11 +370,11 @@
           for (const s of steps) {
             if (human) {
               const pause = pacer.next(s);
-              status(`Human-style ${placed + 1}/${steps.length} · ${E.TECH_NAMES[s.tech]} (${pause.why})…`, 'ok', 0);
+              status(`Human-style ${placed + 1}/${steps.length} · ${E.stepName(s)} (${pause.why})…`, 'ok', 0);
               await sdkhWaitFor(pause.ms, () => finishing.stop);
               if (finishing.stop) { end = 'stop'; break; }
               if (grid.some((v, j) => v !== expect[j])) { end = 'changed'; break; }
-            } else status(`Finishing: ${E.TECH_NAMES[s.tech]}…`, 'ok');
+            } else status(`Finishing: ${E.stepName(s)}…`, 'ok');
             place(s.i, s.d, false); sel = s.i; expect[s.i] = s.d; placed++;
             paint(newDeco());
             if (!human) await sdkhSleep(N > 9 ? 25 : 60);

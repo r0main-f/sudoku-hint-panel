@@ -366,7 +366,7 @@
   // order a person could find it — a cell where only one digit fits first, then the other
   // singles, then the simplest technique that unlocks the next digit (asks for a second click).
   //   turbo        as fast as the game takes it;
-  //   human-style  at a person's pace (pace.js): quick easy steps, slow hard ones, hesitations.
+  //   human-style  at a person's pace (pace.js): a steady rhythm within a technique, a pause when it changes.
   //                Click the button again to stop; it stops by itself if the grid changes under it.
   const finishing = { mode: null, stop: false };
   const FINISH_LABEL = { turbo: '🏁 Finish · turbo', human: '🚶 Finish · human-style' };
@@ -407,10 +407,10 @@
           // think, move to the cell, a short beat, then type
           const pause = pacer.next(step);
           why = pause.why;
-          status(`Human-style ${placed + 1}/${todo.length} · ${TECH_NAMES[tech]} (${why})…`, 'ok', 0);
+          status(`Human-style ${placed + 1}/${todo.length} · ${ENGINE.stepName(step)} (${why})…`, 'ok', 0);
           await sdkhWaitFor(pause.ms * 0.8, () => finishing.stop);
           beat = Math.max(STEP_DELAY, pause.ms * 0.2);
-        } else status(`Finishing: ${TECH_NAMES[tech]}…`, 'ok');
+        } else status(`Finishing: ${ENGINE.stepName(step)}…`, 'ok');
         if (finishing.stop) break;
         await waitVisible();
         if (finishing.stop) break;
@@ -1011,7 +1011,7 @@
         <button data-act="turbo" class="sdkh-finish-btn" title="Finish grid, turbo: types the rest of the solution one digit at a time, in the order you could find it — simplest techniques first — as fast as the game takes it (click twice to confirm)">🏁 Finish · turbo</button>
       </div>
       <div class="sdkh-actions sdkh-actions-1">
-        <button data-act="human" class="sdkh-finish-btn sdkh-human-btn" title="Finish grid, human-style: the same order, at a person's pace — quick easy digits, slow hard ones, the odd hesitation (about half a minute to 2 minutes). Click again to stop (click twice to confirm)">🚶 Finish · human-style</button>
+        <button data-act="human" class="sdkh-finish-btn sdkh-human-btn" title="Finish grid, human-style: the same order, at a person's pace — the last cell of a row, column or box first, a steady rhythm within a technique, a pause when it changes (about half a minute to 2 minutes). Click again to stop (click twice to confirm)">🚶 Finish · human-style</button>
       </div>
       <div class="sdkh-sec sdkh-sec-adv" title="Show / hide all the hint categories"><b><span class="sdkh-fold">▸</span> 4 · Advanced</b><small>all hints at once</small><i class="sdkh-adv-count"></i></div>
       <div class="sdkh-summary"></div>

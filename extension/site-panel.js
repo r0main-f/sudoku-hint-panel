@@ -237,7 +237,7 @@
       <div class="sdkh2-card" hidden></div>
       <div class="sdkh2-sec"><b>3 · Fill in</b><small>answers typed for you</small></div>
       <div class="sdkh2-row"><button class="b" data-act="singles" title="Type the digit in every cell where only one digit fits as the board stands (your notes included) — singles that need an earlier hint first are left for you">⚡ Fill singles</button><button class="b" data-act="turbo" title="Finish grid, turbo: the rest of the solution, one digit at a time in the order you could find it — simplest first — as fast as the site takes it (click twice)">🏁 Finish · turbo</button></div>
-      <div class="sdkh2-row one"><button class="b" data-act="human" title="Finish grid, human-style: the same order at a person's pace — quick easy digits, slow hard ones, the odd hesitation (about half a minute to 2 minutes). Click again to stop (click twice to confirm)">🚶 Finish · human-style</button></div>
+      <div class="sdkh2-row one"><button class="b" data-act="human" title="Finish grid, human-style: the same order at a person's pace — the last cell of a row, column or box first, a steady rhythm within a technique, a pause when it changes (about half a minute to 2 minutes). Click again to stop (click twice to confirm)">🚶 Finish · human-style</button></div>
       <details class="sdkh2-adv"><summary class="sdkh2-sec"><b>4 · Advanced</b><small>all hints at once</small></summary><ul class="sdkh2-cats"></ul></details>
       <p class="sdkh2-status"></p>
       <p class="sdkh2-fair">For learning: please don't use hints in ranked or competitive games.</p>
@@ -442,7 +442,7 @@
     try {
       for (const step of steps) {
         const pause = pacer.next(step);
-        status(`Human-style ${placed + 1}/${steps.length} · ${E.TECH_NAMES[step.tech]} (${pause.why})…`, 'ok', 0);
+        status(`Human-style ${placed + 1}/${steps.length} · ${E.stepName(step)} (${pause.why})…`, 'ok', 0);
         await sdkhWaitFor(pause.ms, () => finishing.stop);
         if (finishing.stop) { end = 'stop'; break; }
         if (!st || st.grid.length !== expect.length || st.grid.some((v, j) => v !== expect[j])) { end = 'changed'; break; }

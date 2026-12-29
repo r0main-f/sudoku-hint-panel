@@ -23,7 +23,10 @@ check(m[0] < 1000 && m[1] < 1300, 'the easy steps are quick: under 1 s for one d
 const all = [1, 5, 10].flatMap((t) => pauses(t));
 check(Math.min(...all) >= 250 && Math.max(...all) <= 25000, `every pause between 0.25 s and 25 s (${Math.min(...all)} … ${Math.max(...all)} ms)`);
 const p1 = pauses(1), p5 = pauses(5);
-check(q(p1, 0.99) / q(p1, 0.01) < 1.6 && q(p5, 0.99) / q(p5, 0.01) < 1.6, `no random hesitation: within a technique, pauses vary only slightly (1st to 99th percentile ×${(q(p1, 0.99) / q(p1, 0.01)).toFixed(2)})`);
+{ // within a technique: most pauses close to each other, and a few seconds more now and then
+  const typical = q(p1, 0.85) / q(p1, 0.05), extra = p1.filter((v) => v > median(p1) + 900).length / p1.length;
+  check(typical < 1.8 && extra > 0.05 && extra < 0.13, `within a technique most pauses stay close (5th to 85th percentile ×${typical.toFixed(2)}), and ${(extra * 100).toFixed(0)}% get a few seconds more`);
+}
 check(median(pauses(1, 2000, true)) < median(pauses(1)), 'the same digit again goes faster');
 { // the pauses come at technique changes: same steps, alternating kinds vs. one kind
   const steady = createPacer(E, { random: seeded(3) }), switching = createPacer(E, { random: seeded(3) });
@@ -43,7 +46,7 @@ for (const level of Object.keys(L)) {
   if (level === 'easy') check(path.steps[0].tech === 3, 'the path starts with a cell where only one digit fits');
   const runs = [1, 2, 3, 4, 5].map((s) => { const p = createPacer(E, { random: seeded(s * 101) }); return path.steps.reduce((t, st) => t + p.next(st).ms, 0); });
   const est = createPacer(E).estimate(path.steps), mean = runs.reduce((a, b) => a + b) / runs.length;
-  check(est > 20000 && est < 300000 && Math.abs(mean - est) / est < 0.1,
+  check(est > 20000 && est < 300000 && Math.abs(mean - est) / est < 0.15,
     `${level}: ${path.steps.length} digits, ${roughly(est)} (estimate) — runs ${runs.map((t) => Math.round(t / 1000) + ' s').join(', ')}`);
 }
 process.exit(bad ? 1 : 0);

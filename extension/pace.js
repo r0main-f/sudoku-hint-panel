@@ -14,7 +14,8 @@
 //   - a pause when the technique changes, longer when it moves to a harder one (a new idea to
 //     find), and a short one coming back to the easy digits;
 //   - harder techniques slower (×1.5 per tier); the eye and hand travel from the last cell;
-//   - only a slight variation (±10%) on top, so no two runs are the same.
+//   - on top, a variation of about ±15%, and now and then (1 step in 12) a few seconds more,
+//     at random: a person looks around, or away.
 (function (root) {
   'use strict';
   function createPacer(E, opts = {}) {
@@ -22,7 +23,8 @@
     const speed = opts.scale > 0 ? opts.scale : 1;
     const size = E.N <= 6 ? 0.7 : E.N >= 12 ? 1.25 : 1;   // a 6×6 is scanned faster, a 16×16 slower
     const gauss = () => { let u = 0, v = 0; while (!u) u = rnd(); while (!v) v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
-    const SPREAD = 0.08;   // the slight variation: about ±10%
+    const SPREAD = 0.12;   // the variation: about ±15%
+    const EXTRA = { p: 1 / 12, min: 1000, max: 4000 };   // now and then, a few seconds more
     const rc = (i) => [Math.floor(i / E.N), i % E.N];
     const kind = (s) => (s.full ? 'full' : String(Math.max(1, s.tech || 1)));   // what a step is, for 'the technique changed'
     // the think time of a step on its own: the last cell of a unit quickest, the singles quick, then ×1.5 per tier
@@ -52,16 +54,18 @@
     function next(s) {
       run = prev && kind(s) === kind(prev) ? run + 1 : 0;
       const p = plan(s, prev, run);
-      const ms = Math.round(Math.min(25000, Math.max(250, p.ms * Math.exp(SPREAD * gauss()) * size)) * speed);
+      let ms = p.ms * Math.exp(SPREAD * gauss()), why = p.why;
+      if (prev && rnd() < EXTRA.p) { ms += EXTRA.min + rnd() * (EXTRA.max - EXTRA.min); why += ', a moment'; }
+      ms = Math.round(Math.min(25000, Math.max(250, ms * size)) * speed);
       prev = s;
-      return { ms, why: p.why };
+      return { ms, why };
     }
-    // the pace without the slight variation: to tell the player roughly how long it will take
+    // the average pace (the variation and the few extra seconds included): to tell the player roughly how long it will take
     function estimate(steps) {
       let t = 0, p = null, r = 0;
       for (const s of steps) {
         r = p && kind(s) === kind(p) ? r + 1 : 0;
-        t += Math.min(25000, Math.max(250, plan(s, p, r).ms * size));
+        t += Math.min(25000, Math.max(250, (plan(s, p, r).ms * Math.exp(SPREAD * SPREAD / 2) + (p ? EXTRA.p * (EXTRA.min + EXTRA.max) / 2 : 0)) * size));
         p = s;
       }
       return Math.round(t * speed);
